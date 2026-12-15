@@ -3,51 +3,24 @@
     ref="root"
     class="cipher-content"
     tabindex="-1"
+    @keydown="handleKeydown"
     @focusin="syncMode($event.target)"
     @focusout="syncMode($event.relatedTarget)"
     :data-vim-mode="isKeyMode ? 'key' : isInsertMode ? 'insert' : 'normal'"
   >
     <h1 class="page-title">{{ title }}</h1>
     <div class="cipher-container">
-      <div class="vim-status-bar" :class="{ 'mode-insert': isInsertMode, 'mode-key': isKeyMode }">
-        <div class="status-left">
-          <span class="mode-tag">{{
-            isKeyMode ? '-- KEY --' : isInsertMode ? '-- INSERT --' : '-- NORMAL --'
-          }}</span>
-          <span v-if="showYankedTooltip" class="yank-alert">SYSTEM: DATA YANKED</span>
-        </div>
-        <span class="mode-hint">
-          {{
-            isInsertMode
-              ? 'Press ESC to exit'
-              : 'i: text | k: key | 1-3: tabs | e: enc | d: dec | c: crack | x: clr | y: yank'
-          }}
-        </span>
-      </div>
-      <div class="tab-navigation">
+      <nav class="tab-navigation" aria-label="Cipher section">
         <button
-          @click="switchTab('theory')"
-          :class="['tab-button', { active: cipherActiveTab === 'theory' }]"
+          v-for="(tab, i) in tabs"
+          :key="tab"
+          :aria-pressed="cipherActiveTab === tab"
+          class="tab-button"
+          @click="switchTab(tab)"
         >
-          <CyberIcon type="theory" size="16" class="tab-icon" />
-          <span class="tab-label">Theory</span>
+          <kbd>{{ i + 1 }}</kbd> {{ tab }}
         </button>
-        <button
-          @click="switchTab('encrypt')"
-          :class="['tab-button', { active: cipherActiveTab === 'encrypt' }]"
-        >
-          <CyberIcon type="encrypt" size="16" class="tab-icon" />
-          <span class="tab-label">Encrypt</span>
-        </button>
-        <button
-          @click="switchTab('decrypt')"
-          :class="['tab-button', { active: cipherActiveTab === 'decrypt' }]"
-        >
-          <CyberIcon type="decrypt" size="16" class="tab-icon" />
-          <span class="tab-label">Decrypt</span>
-        </button>
-      </div>
-
+      </nav>
       <div class="tab-content">
         <div
           ref="theoryPanel"
@@ -72,36 +45,39 @@
           :inert="cipherActiveTab !== 'encrypt' || undefined"
           v-show="cipherActiveTab === 'encrypt'"
         >
-          <div class="cipher-practice cyber-panel animated-border">
-            <h2 class="section-title">Encrypt Messages</h2>
-            <div class="control-group">
+          <section class="workspace">
+            <details class="pane configuration" open>
+              <summary>Key</summary>
               <slot name="cipherKey" panel="encrypt"></slot>
+            </details>
+            <div class="readout">
+              <div class="pane">
+                <label
+                  ><span class="control-label">Input · {{ encryptInput.length }} chars</span>
+                  <textarea
+                    ref="encryptInputField"
+                    v-model="encryptInput"
+                    placeholder="Enter text to encrypt..."
+                    class="cipher-textarea"
+                  ></textarea>
+                </label>
+                <div class="button-group">
+                  <button @click="encrypt" class="cipher-button primary">Encrypt</button>
+                  <button @click="clearEncrypt" class="cipher-button secondary">Clear</button>
+                </div>
+
+                <CipherFeedback
+                  :text="encryptError || props.encryptFeedback"
+                  :type="encryptError ? 'error' : props.encryptFeedbackType"
+                />
+              </div>
+              <div class="pane result" tabindex="0" aria-label="Result">
+                <slot name="encryptOutput" :text="encryptOutput" :label="'Output'">
+                  <CipherOutput label="Output" :text="encryptOutput" />
+                </slot>
+              </div>
             </div>
-
-            <div class="control-group">
-              <label class="control-label">Input Text:</label>
-              <textarea
-                ref="encryptInputField"
-                v-model="encryptInput"
-                placeholder="Enter text to encrypt..."
-                class="cipher-textarea"
-              ></textarea>
-            </div>
-
-            <div class="button-group">
-              <button @click="encrypt" class="cipher-button">Encrypt</button>
-              <button @click="clearEncrypt" class="cipher-button">Clear</button>
-            </div>
-
-            <CipherFeedback
-              :text="encryptError || props.encryptFeedback"
-              :type="encryptError ? 'error' : props.encryptFeedbackType"
-            />
-
-            <slot name="encryptOutput" :text="encryptOutput" :label="'Output'">
-              <CipherOutput label="Output" :text="encryptOutput" />
-            </slot>
-          </div>
+          </section>
         </div>
 
         <div
@@ -111,51 +87,57 @@
           :inert="cipherActiveTab !== 'decrypt' || undefined"
           v-show="cipherActiveTab === 'decrypt'"
         >
-          <div class="cipher-practice cyber-panel animated-border">
-            <h2 class="section-title">Decrypt Messages</h2>
-            <div v-if="props.showCipherKeyOnDecrypt" class="control-group">
+          <section class="workspace">
+            <details v-if="showCipherKeyOnDecrypt" class="pane configuration" open>
+              <summary>Key</summary>
               <slot name="cipherKey" panel="decrypt"></slot>
+            </details>
+            <div class="readout">
+              <div class="pane">
+                <label
+                  ><span class="control-label">Input · {{ decryptInput.length }} chars</span>
+                  <textarea
+                    ref="decryptInputField"
+                    v-model="decryptInput"
+                    placeholder="Enter text to decrypt..."
+                    class="cipher-textarea"
+                  ></textarea>
+                </label>
+                <div class="button-group">
+                  <button @click="decrypt" class="cipher-button primary">Decrypt</button>
+                  <button @click="clearDecrypt" class="cipher-button secondary">Clear</button>
+                  <button
+                    v-if="crackAlgorithm"
+                    @click="crack"
+                    class="cipher-button crack"
+                    :disabled="isCracking || !decryptInput"
+                  >
+                    <span v-if="isCracking" class="glitch-text" data-text="Cracking...">
+                      <CyberIcon type="crack" size="18" class="button-icon pulse" />
+                      Cracking...
+                    </span>
+                    <span v-else class="button-content">
+                      <CyberIcon type="crack" size="18" class="button-icon" />
+                      Crack
+                    </span>
+                  </button>
+                </div>
+
+                <CipherFeedback
+                  :text="decryptError || props.decryptFeedback"
+                  :type="decryptError ? 'error' : props.decryptFeedbackType"
+                />
+              </div>
+              <div class="pane result" tabindex="0" aria-label="Result">
+                <span v-if="recovered" role="status" class="recovered"
+                  >Candidate key recovered</span
+                >
+                <slot name="decryptOutput" :text="decryptOutput" :label="'Output'">
+                  <CipherOutput label="Output" :text="decryptOutput" />
+                </slot>
+              </div>
             </div>
-
-            <div class="control-group">
-              <label class="control-label">Input Text:</label>
-              <textarea
-                ref="decryptInputField"
-                v-model="decryptInput"
-                placeholder="Enter text to decrypt..."
-                class="cipher-textarea"
-              ></textarea>
-            </div>
-
-            <div class="button-group">
-              <button @click="decrypt" class="cipher-button">Decrypt</button>
-              <button @click="clearDecrypt" class="cipher-button">Clear</button>
-              <button
-                v-if="crackAlgorithm"
-                @click="crack"
-                class="cipher-button crack"
-                :disabled="isCracking || !decryptInput"
-              >
-                <span v-if="isCracking" class="glitch-text" data-text="Cracking...">
-                  <CyberIcon type="crack" size="18" class="button-icon pulse" />
-                  Cracking...
-                </span>
-                <span v-else class="button-content">
-                  <CyberIcon type="crack" size="18" class="button-icon" />
-                  Crack
-                </span>
-              </button>
-            </div>
-
-            <CipherFeedback
-              :text="decryptError || props.decryptFeedback"
-              :type="decryptError ? 'error' : props.decryptFeedbackType"
-            />
-
-            <slot name="decryptOutput" :text="decryptOutput" :label="'Output'">
-              <CipherOutput label="Output" :text="decryptOutput" />
-            </slot>
-          </div>
+          </section>
         </div>
       </div>
     </div>
@@ -163,13 +145,21 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { watchEffect, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { PropType } from 'vue'
 import CipherOutput from './CipherOutput.vue'
 import CipherFeedback from './CipherFeedback.vue'
 import ScanLine from './ScanLine.vue'
 import CyberIcon from './icons/CyberIcon.vue'
 
+import { useSession } from '@/workspace'
+const session = useSession()
+const special: Record<string, string> = {
+  bacon: 'm Format   g Cover',
+  acrostic: 'm Position   g Generate',
+  'emoji-smuggling': 'm Encoding   r Reveal',
+}
+const tabs = ['theory', 'encrypt', 'decrypt']
 const props = defineProps({
   title: {
     type: String,
@@ -238,7 +228,7 @@ const emit = defineEmits<{
   'update:cipherKey': [key: object]
 }>()
 
-const cipherActiveTab = ref('theory')
+const cipherActiveTab = ref(session?.draft.tab ?? 'theory')
 const root = ref<HTMLElement | null>(null)
 const theoryPanel = ref<HTMLElement | null>(null)
 const encryptPanel = ref<HTMLElement | null>(null)
@@ -261,7 +251,8 @@ const syncMode = (target: EventTarget | null) => {
   isInsertMode.value =
     target instanceof HTMLElement &&
     !!root.value?.contains(target) &&
-    target.matches('input,textarea,select,[contenteditable=true]')
+    target.matches('input,textarea,select,[contenteditable=true]') &&
+    !target.closest('.visual')
   isKeyMode.value =
     isInsertMode.value && target !== encryptInputField.value && target !== decryptInputField.value
 }
@@ -280,14 +271,10 @@ const handleKeydown = (e: KeyboardEvent) => {
   const isInput =
     ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable
 
-  // Prevent collision with global navigation menu
-  const isMenuOpen = document.querySelector('.nav-overlay.active') !== null
-  if (isMenuOpen) return
-
   // Handle Escape to leave insert mode
   if (e.key === 'Escape') {
     if (isInput) {
-      ;(e.target as HTMLElement).blur()
+      target.blur()
       // Return focus to the root so shortcuts continue to work
       nextTick(() => {
         root.value?.focus()
@@ -298,99 +285,50 @@ const handleKeydown = (e: KeyboardEvent) => {
     return
   }
 
-  // If typing in an input, update modes
-  if (isInput) {
-    return
-  }
-
+  if (isInput) return
   const key = e.key.toLowerCase()
+  if (actions[key]) {
+    e.preventDefault()
+    actions[key]()
+  } else if (props.normalModeKeyHandler?.(key, cipherActiveTab.value)) e.preventDefault()
+}
 
-  // Normal Mode Shortcuts
-  if (!isInsertMode.value) {
-    switch (key) {
-      case 'i': {
-        const target =
-          cipherActiveTab.value === 'encrypt'
-            ? encryptInputField.value
-            : cipherActiveTab.value === 'decrypt'
-              ? decryptInputField.value
-              : null
-        if (target) {
-          e.preventDefault()
-          isInsertMode.value = true
-          isKeyMode.value = false
-          setTimeout(() => target.focus(), 0)
-        }
-        break
-      }
-      case 'k': {
-        const panel = getPanel(cipherActiveTab.value)
-        const keyInput = panel?.querySelector('.cipher-input') as HTMLInputElement
-        if (keyInput) {
-          e.preventDefault()
-          isInsertMode.value = true
-          isKeyMode.value = true
-          setTimeout(() => keyInput.focus(), 0)
-        }
-        break
-      }
-      case '1':
-        switchTab('theory')
-        break
-      case '2':
-        switchTab('encrypt')
-        break
-      case '3':
-        switchTab('decrypt')
-        break
-      case 'e':
-        if (cipherActiveTab.value === 'encrypt') encrypt()
-        break
-      case 'd':
-        if (cipherActiveTab.value === 'decrypt') decrypt()
-        break
-      case 'c':
-        if (cipherActiveTab.value === 'decrypt' && props.crackAlgorithm && !isCracking.value)
-          crack()
-        break
-      case 'x':
-        if (cipherActiveTab.value === 'encrypt') clearEncrypt()
-        else if (cipherActiveTab.value === 'decrypt') clearDecrypt()
-        break
-      case 'y':
-        yankOutput()
-        break
-      default:
-        if (props.normalModeKeyHandler) {
-          const handled = props.normalModeKeyHandler(key, cipherActiveTab.value)
-          if (handled) e.preventDefault()
-        }
-        break
-    }
-  }
+function edit(key: boolean) {
+  if (cipherActiveTab.value === 'theory') switchTab('encrypt')
+  nextTick(() => {
+    const panel = getPanel(cipherActiveTab.value)
+    if (key) {
+      const config = panel?.querySelector('details')
+      if (config) config.open = true
+      config?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+    } else
+      (cipherActiveTab.value === 'encrypt' ? encryptInputField : decryptInputField).value?.focus()
+  })
 }
 
 onMounted(() => {
-  root.value?.addEventListener('keydown', handleKeydown)
-
-  // Focus the card automatically so keyboard shortcuts work immediately
-  nextTick(() => {
-    root.value?.focus()
-  })
+  if (encryptInput.value) props.onEncryptInputChange?.(encryptInput.value)
+  if (session?.draft.key) emit('update:cipherKey', session.draft.key)
 })
 
 onUnmounted(() => {
-  root.value?.removeEventListener('keydown', handleKeydown)
-
   if (crackTimer) clearTimeout(crackTimer)
 })
 
-const encryptInput = ref('')
+const encryptInput = ref(session?.draft.encrypt ?? '')
 const encryptOutput = ref('')
 const encryptError = ref('')
 
 const encrypt = () => {
-  if (!encryptInput.value) return
+  if (encryptPanel.value?.querySelector('.error-messages')) {
+    encryptError.value = 'Correct the key first.'
+    encryptOutput.value = ''
+    return
+  }
+  if (!encryptInput.value) {
+    encryptError.value = 'Enter a message first.'
+    return
+  }
   encryptError.value = ''
   try {
     const transformer = props.encryptAlgorithm()
@@ -409,7 +347,7 @@ const clearEncrypt = () => {
   props.onEncryptClear?.()
 }
 
-const decryptInput = ref('')
+const decryptInput = ref(session?.draft.decrypt ?? '')
 const decryptOutput = ref('')
 const decryptError = ref('')
 
@@ -420,6 +358,7 @@ watch(encryptInput, (value) => {
 })
 
 watch(decryptInput, () => {
+  recovered.value = false
   decryptOutput.value = ''
   decryptError.value = ''
 })
@@ -429,6 +368,7 @@ watch(
   () => {
     encryptOutput.value = ''
     decryptOutput.value = ''
+    recovered.value = false
     encryptError.value = ''
     decryptError.value = ''
   },
@@ -436,7 +376,15 @@ watch(
 )
 
 const decrypt = () => {
-  if (!decryptInput.value) return
+  if (decryptPanel.value?.querySelector('.error-messages')) {
+    decryptError.value = 'Correct the key first.'
+    decryptOutput.value = ''
+    return
+  }
+  if (!decryptInput.value) {
+    decryptError.value = 'Enter a message first.'
+    return
+  }
   decryptError.value = ''
   try {
     const transformer = props.decryptAlgorithm()
@@ -456,10 +404,12 @@ const clearDecrypt = () => {
 }
 
 const isCracking = ref(false)
+const recovered = ref(false)
 const showYankedTooltip = ref(false)
 let crackTimer: ReturnType<typeof setTimeout> | null = null
 
 const yankOutput = () => {
+  if (cipherActiveTab.value === 'theory') return
   const output =
     cipherActiveTab.value === 'encrypt'
       ? (props.encryptOutputOverride?.() ?? encryptOutput.value)
@@ -511,6 +461,7 @@ const crack = async () => {
           // Update decrypt output with the recovered plaintext
           nextTick(() => {
             decryptOutput.value = result.plaintext
+            recovered.value = true
           })
         } else {
           decryptError.value = 'invalid key recovered'
@@ -526,6 +477,70 @@ const crack = async () => {
       crackTimer = null
     }
   }, 0)
+}
+const actions: Record<string, () => void> = {
+  '1': () => switchTab('theory'),
+  '2': () => switchTab('encrypt'),
+  '3': () => switchTab('decrypt'),
+  i: () => edit(false),
+  k: () => edit(true),
+  e: () => {
+    switchTab('encrypt')
+    encrypt()
+  },
+  d: () => {
+    switchTab('decrypt')
+    decrypt()
+  },
+  c: () => {
+    if (props.crackAlgorithm) {
+      switchTab('decrypt')
+      crack()
+    }
+  },
+  x: () => {
+    if (cipherActiveTab.value === 'encrypt') clearEncrypt()
+    else if (cipherActiveTab.value === 'decrypt') clearDecrypt()
+  },
+  y: yankOutput,
+}
+if (session) {
+  watchEffect(() => {
+    session.mode = showYankedTooltip.value
+      ? 'Yanked'
+      : isKeyMode.value
+        ? 'Key'
+        : isInsertMode.value
+          ? 'Insert'
+          : 'Normal'
+    session.hints = isInsertMode.value
+      ? 'Esc  Normal'
+      : cipherActiveTab.value === 'theory'
+        ? '2 Encrypt   3 Decrypt   i Write'
+        : [
+            'i Input',
+            cipherActiveTab.value === 'encrypt' || props.showCipherKeyOnDecrypt ? 'k Key' : '',
+            cipherActiveTab.value === 'encrypt' ? 'e Encrypt' : 'd Decrypt',
+            cipherActiveTab.value === 'decrypt' && props.crackAlgorithm ? 'c Crack' : '',
+            'x Clear',
+            'y Yank',
+            cipherActiveTab.value === 'encrypt' ? special[session.id] : '',
+          ]
+            .filter(Boolean)
+            .join('   ')
+  })
+  watch(
+    [cipherActiveTab, encryptInput, decryptInput, () => props.cipherKey],
+    () => {
+      session.draft = {
+        tab: cipherActiveTab.value,
+        encrypt: encryptInput.value,
+        decrypt: decryptInput.value,
+        key: props.cipherKey,
+      }
+    },
+    { deep: true },
+  )
 }
 </script>
 
@@ -576,370 +591,122 @@ const crack = async () => {
 }
 
 .cipher-content {
-  min-width: 100%;
-  max-width: calc(100vw - 5rem);
   outline: none;
-  /* Remove focus outline */
+  min-width: 0;
 }
-
 .page-title {
-  font-family: 'Orbitron', monospace;
-  font-size: 2.5rem;
-  font-weight: 700;
-  text-align: center;
-  margin-bottom: 3rem;
-  background: linear-gradient(45deg, var(--cryptotron-neon-green), var(--cryptotron-neon-cyan));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  text-shadow: 0 0 30px rgba(0, 255, 65, 0.3);
+  font: 700 clamp(1.15rem, 3cqw, 1.8rem) var(--brand);
+  color: var(--cryptotron-text-primary);
+  margin: 0 0 1rem;
 }
-
-/* Tabbed Interface */
-.cipher-container {
-  background: var(--card-bg);
-  border: 1px solid var(--border-glow);
-  border-radius: 12px;
-  backdrop-filter: blur(5px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-  position: relative;
-  overflow: hidden;
-  /* margin-bottom: 2rem; */
-}
-
-.vim-status-bar {
-  background: rgba(0, 255, 255, 0.1);
-  border-bottom: 1px solid var(--border-glow);
-  padding: 0.5rem 1rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.75rem;
-  transition: all 0.3s ease;
-}
-
-.status-left {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
-
-.yank-alert {
-  color: var(--cryptotron-neon-green);
-  font-weight: 700;
-  text-shadow: 0 0 5px var(--cryptotron-neon-green);
-  animation: yank-flicker 0.2s infinite;
-}
-
-@keyframes yank-flicker {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.8;
-  }
-}
-
-.vim-status-bar.mode-insert {
-  background: rgba(255, 0, 255, 0.15);
-  border-bottom-color: var(--cryptotron-neon-magenta);
-}
-
-.vim-status-bar.mode-key {
-  background: rgba(0, 255, 65, 0.15);
-  border-bottom-color: var(--cryptotron-neon-green);
-}
-
-.mode-tag {
-  color: var(--cryptotron-neon-cyan);
-  font-weight: 700;
-  letter-spacing: 1px;
-}
-
-.mode-insert .mode-tag {
-  color: var(--cryptotron-neon-magenta);
-  text-shadow: 0 0 5px var(--cryptotron-neon-magenta);
-}
-
-.mode-key .mode-tag {
-  color: var(--cryptotron-neon-green);
-  text-shadow: 0 0 5px var(--cryptotron-neon-green);
-}
-
-.mode-hint {
-  color: var(--text-secondary);
-  opacity: 0.8;
-}
-
-.cipher-container::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-}
-
 .tab-navigation {
   display: flex;
-  background: rgba(0, 0, 0, 0.3);
-  border-bottom: 1px solid var(--border-glow);
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1rem;
 }
-
-.tab-navigation::-webkit-scrollbar {
-  display: none;
-}
-
 .tab-button {
-  flex: 1;
-  min-width: 120px;
-  padding: 1rem 1.5rem;
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  font-family: 'Orbitron', monospace;
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
   cursor: pointer;
-  transition: all 0.3s ease;
-  position: relative;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+  text-transform: capitalize;
+  padding: 0.65rem 1.4rem;
 }
-
-.tab-label::before {
-  content: '[';
-  margin-right: 4px;
-  opacity: 0.5;
-}
-
-.tab-label::after {
-  content: ']';
-  margin-left: 4px;
-  opacity: 0.5;
-}
-
-.tab-button.active .tab-label {
+.tab-button[aria-pressed='true'] {
+  background: var(--panel);
   color: var(--cryptotron-neon-cyan);
-  text-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+  border-color: currentColor;
 }
-
-.tab-button.active .tab-label::before {
-  content: '> [';
-  opacity: 1;
+.tab-button kbd {
   color: var(--cryptotron-neon-magenta);
 }
-
-.tab-button.active .tab-label::after {
-  content: '] <';
-  opacity: 1;
-  color: var(--cryptotron-neon-magenta);
-}
-
-.tab-icon {
-  filter: drop-shadow(0 0 2px rgba(0, 255, 255, 0.3));
-}
-
-.tab-button.active .tab-icon {
-  filter: drop-shadow(0 0 5px rgba(0, 255, 255, 0.8));
-}
-
-.button-content {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.button-icon {
-  vertical-align: middle;
-}
-
-.pulse {
-  animation: icon-pulse 1.5s infinite ease-in-out;
-}
-
-@keyframes icon-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-
-  50% {
-    transform: scale(1.2);
-    opacity: 0.7;
-  }
-}
-
-/* Accessibility: Respect OS-level reduced motion preference */
-@media (prefers-reduced-motion: reduce) {
-  .tab-button.active::after,
-  .tab-panel.active,
-  .pulse,
-  .cipher-button::before {
-    animation: none !important;
-    transition: none !important;
-  }
-
-  .tab-panel.active {
-    transform: none !important;
-    opacity: 1 !important;
-  }
-}
-
-.tab-button:hover {
-  color: var(--cryptotron-neon-cyan);
-  background: rgba(0, 255, 255, 0.05);
-}
-
-.tab-button.active {
-  color: var(--cryptotron-neon-cyan);
-  background: rgba(0, 255, 255, 0.1);
-}
-
-.tab-button.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--cryptotron-neon-cyan), var(--cryptotron-neon-magenta));
-  animation: tabGlow 2s ease-in-out infinite alternate;
-  will-change: box-shadow;
-}
-
-@keyframes tabGlow {
-  0% {
-    box-shadow:
-      0 0 8px rgba(0, 255, 255, 0.6),
-      0 0 16px rgba(0, 255, 255, 0.4),
-      0 0 32px rgba(0, 255, 255, 0.2);
-  }
-
-  100% {
-    box-shadow:
-      0 0 16px rgba(0, 255, 255, 0.9),
-      0 0 32px rgba(0, 255, 255, 0.6),
-      0 0 64px rgba(0, 255, 255, 0.3);
-  }
-}
-
-.tab-content {
-  padding: 2rem;
-  min-height: 400px;
-}
-
-@media only screen and (max-width: 768px) {
-  .tab-content {
-    padding: 0;
-  }
-}
-
-/* Enhanced Cyberpunk Tab System */
-.tab-panel {
-  opacity: 0;
-  position: absolute;
-  width: 100%;
-  pointer-events: none;
-  transform: translateX(100%);
-  transition: none;
-}
-
 .tab-panel.active {
-  opacity: 1;
+  animation: power-on 0.14s ease-out;
+}
+@keyframes power-on {
+  from {
+    opacity: 0.65;
+    transform: translateY(3px);
+  }
+}
+.workspace {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 100%;
+}
+.configuration {
+  padding: 0.7rem 1rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+.configuration summary {
+  color: var(--cryptotron-neon-cyan);
+  cursor: pointer;
+  font-weight: bold;
+}
+.configuration :deep(.form-control) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.configuration :deep(.form-control .cipher-input) {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+.configuration :deep(.control-label) {
+  margin-bottom: 0;
+}
+.cipher-theory {
+  max-width: 80ch;
+  min-width: 0;
+  margin: auto;
+}
+.cipher-theory :deep(p) {
+  overflow-wrap: anywhere;
+}
+.cipher-theory :deep(pre) {
+  overflow: auto;
+}
+.tab-panel {
   position: relative;
-  pointer-events: all;
-  transform: translateX(0);
-  animation: cyberDataStream 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
 }
-
-.tab-panel.leaving {
-  animation: cyberDataExit 0.6s cubic-bezier(0.55, 0.085, 0.68, 0.53) forwards;
+.visual {
+  margin-top: 1rem;
 }
-
-@keyframes cyberDataStream {
-  0% {
-    opacity: 0;
-    transform: translateX(100%) rotateY(45deg) scale(0.8);
-    filter: hue-rotate(120deg) brightness(2) contrast(3) blur(5px);
-    clip-path: polygon(100% 0%, 100% 0%, 100% 100%, 100% 100%);
-  }
-
-  20% {
-    opacity: 0.3;
-    transform: translateX(60%) rotateY(25deg) scale(0.85);
-    filter: hue-rotate(80deg) brightness(1.8) contrast(2.5) blur(3px);
-    clip-path: polygon(80% 0%, 100% 0%, 100% 100%, 80% 100%);
-  }
-
-  40% {
-    opacity: 0.6;
-    transform: translateX(30%) rotateY(15deg) scale(0.9);
-    filter: hue-rotate(40deg) brightness(1.5) contrast(2) blur(2px);
-    clip-path: polygon(40% 0%, 100% 0%, 100% 100%, 40% 100%);
-  }
-
-  60% {
-    opacity: 0.8;
-    transform: translateX(10%) rotateY(5deg) scale(0.95);
-    filter: hue-rotate(20deg) brightness(1.2) contrast(1.5) blur(1px);
-    clip-path: polygon(20% 0%, 100% 0%, 100% 100%, 20% 100%);
-  }
-
-  80% {
-    opacity: 0.95;
-    transform: translateX(2%) rotateY(1deg) scale(0.98);
-    filter: hue-rotate(5deg) brightness(1.05) contrast(1.2) blur(0.5px);
-    clip-path: polygon(5% 0%, 100% 0%, 100% 100%, 5% 100%);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateX(0%) rotateY(0deg) scale(1);
-    filter: hue-rotate(0deg) brightness(1) contrast(1) blur(0px);
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+.recovered {
+  display: block;
+  color: var(--cryptotron-neon-magenta);
+  animation: lock 0.4s ease-out;
+}
+@keyframes lock {
+  from {
+    letter-spacing: 0.18em;
+    filter: brightness(2);
   }
 }
-
-@keyframes cyberDataExit {
-  0% {
-    opacity: 1;
-    transform: translateX(0%) rotateY(0deg) scale(1);
-    filter: hue-rotate(0deg) brightness(1) contrast(1) blur(0px);
-    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+.result {
+  overflow-wrap: anywhere;
+}
+@container (max-width:660px) {
+  .configuration {
+    display: block;
   }
-
-  30% {
-    opacity: 0.7;
-    transform: translateX(-20%) rotateY(-10deg) scale(1.02);
-    filter: hue-rotate(-30deg) brightness(1.3) contrast(1.5) blur(1px);
-    clip-path: polygon(0% 0%, 80% 0%, 80% 100%, 0% 100%);
+  .configuration summary {
+    margin-bottom: 0.35rem;
   }
-
-  60% {
-    opacity: 0.3;
-    transform: translateX(-60%) rotateY(-30deg) scale(1.05);
-    filter: hue-rotate(-80deg) brightness(1.8) contrast(2.5) blur(3px);
-    clip-path: polygon(0% 0%, 40% 0%, 40% 100%, 0% 100%);
+  .tab-button {
+    flex: 1;
+    padding: 0.55rem 0.1rem;
+    font-size: 0.85rem;
   }
-
-  100% {
-    opacity: 0;
-    transform: translateX(-100%) rotateY(-45deg) scale(1.1);
-    filter: hue-rotate(-120deg) brightness(2.5) contrast(3) blur(5px);
-    clip-path: polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%);
+  .workspace {
+    gap: 0.65rem;
   }
 }
 </style>

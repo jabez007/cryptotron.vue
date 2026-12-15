@@ -1,0 +1,127 @@
+.cryptotron-app {
+  --cryptotron-neon-cyan: #00e5ff;
+  --cryptotron-neon-green: #39ff88;
+  --cryptotron-neon-magenta: #ff52df;
+  --cryptotron-text-primary: #e2e9f5;
+  --cryptotron-text-secondary: #b8c5d8;
+  --amber: #ffb454;
+  --error: #ff627d;
+  --line: color-mix(in srgb, var(--cryptotron-neon-cyan) 26%, transparent);
+  --cryptotron-border-glow: var(--line);
+  --text-secondary: var(--cryptotron-text-secondary);
+  --border-glow: var(--line);
+  --card-bg: var(--cryptotron-card-bg);
+  --panel: color-mix(in srgb, var(--cryptotron-neon-cyan) 6%, var(--cryptotron-darker-bg));
+  --brand: Orbitron, monospace;
+  --mono: 'Space Mono', monospace;
+}
+.cryptotron-app .tool {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--cryptotron-text-primary);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 4px;
+  padding: 0.42rem 0.72rem;
+  cursor: pointer;
+}
+.cryptotron-app .tool:is(:hover, :focus-visible, [aria-pressed='true']):enabled {
+  border-color: var(--cryptotron-neon-cyan);
+  color: var(--cryptotron-neon-cyan);
+}
+.cryptotron-app button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cryptotron-app kbd {
+  font: inherit;
+  font-weight: bold;
+  color: var(--cryptotron-neon-cyan);
+}
+.cryptotron-app :is(button, a, summary, select):focus-visible {
+  outline: 2px solid var(--cryptotron-neon-magenta);
+  outline-offset: 2px;
+}
+.cryptotron-app .cipher-button.primary {
+  background: var(--cryptotron-neon-cyan);
+  color: #041323;
+}
+.cryptotron-app .cipher-button.secondary {
+  border-color: var(--line);
+  background: transparent;
+  font-family: var(--mono);
+  text-transform: none;
+}
+.cryptotron-app .control-group {
+  margin-bottom: 0.75rem;
+  min-width: 0;
+}
+.cryptotron-app .button-group {
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+.cryptotron-app .cipher-button {
+  padding: 0.65rem 1rem;
+  letter-spacing: 0.04em;
+  transition: all 0.12s;
+}
+.cryptotron-app .cyber-panel {
+  padding: clamp(0.9rem, 2vw, 1.6rem);
+  border-radius: 6px;
+}
+.cryptotron-app .tool.danger,
+.cryptotron-app .status-error {
+  color: var(--error);
+}
+.cryptotron-app .status-warning {
+  color: var(--amber);
+}
+.cryptotron-app .cipher-textarea {
+  min-height: 120px;
+  resize: vertical;
+  display: block;
+}
+.cryptotron-app .cipher-textarea,
+.cryptotron-app .cipher-input {
+  font-size: 1rem;
+}
+.cryptotron-app .control-label {
+  font-size: 0.82rem;
+}
+.cryptotron-app .pane {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--cryptotron-card-bg);
+  padding: 1rem;
+  border-radius: 6px;
+}
+.cryptotron-app .pane:focus-within {
+  border-color: var(--cryptotron-neon-cyan);
+  box-shadow: 0 0 14px var(--line);
+}
+.cryptotron-app .readout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+@container (max-width: 660px) {
+  .cryptotron-app .readout {
+    grid-template-columns: 100%;
+    gap: 0.65rem;
+  }
+  .cryptotron-app .pane {
+    padding: 0.7rem;
+  }
+}
+.cryptotron-app input[type='range'] {
+  accent-color: var(--cryptotron-neon-cyan);
+}
+.cryptotron-app .pane:focus-visible {
+  outline: 2px solid var(--cryptotron-neon-cyan);
+  outline-offset: -2px;
+}
+.cryptotron-app .vue-flow__controls button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  fill: var(--cryptotron-text-primary);
+}

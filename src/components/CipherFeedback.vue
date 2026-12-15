@@ -39,7 +39,7 @@ const ariaLive = computed(() => {
 
 <style scoped>
 .feedback-container {
-  height: 2rem;
+  min-height: 0;
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -57,11 +57,11 @@ const ariaLive = computed(() => {
 }
 
 .status-error {
-  color: var(--cryptotron-neon-magenta);
+  color: var(--error);
 }
 
 .status-warning {
-  color: var(--cryptotron-neon-magenta);
+  color: var(--amber);
   opacity: 0.85;
 }
 
@@ -70,7 +70,7 @@ const ariaLive = computed(() => {
 }
 
 .feedback-text {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   overflow: hidden;
   text-overflow: ellipsis;
 }

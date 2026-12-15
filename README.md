@@ -16,36 +16,37 @@ CryptoTron is an interactive, cyberpunk-themed digital laboratory for exploring 
 
 ---
 
-## ⌨️ Keyboard-Driven Navigation (Terminal Mode)
+## Workstation controls
 
-CryptoTron is designed to be operated like a high-tech terminal. Use the following shortcuts to navigate efficiently:
+The library lists every technique. Edit the sample input on a classical cipher to
+preview its output.
 
-### 🏠 Global Shortcuts
-*   `Alt + H` or `Esc`: Return to Home
-*   `Alt + B`: Open Visual Builder
-*   `Alt + M`: Toggle Sidebar Menu
-*   `Alt + T`: Toggle CRT Effects (Cyber/Clean Mode)
-
-### 📟 Sidebar Menu (When Open)
-*   `Arrow Up / Down`: Navigate list
-*   `Enter`: Select Page
+| Keys | Action |
+| --- | --- |
+| Arrow keys or `h j k l` | Move through the library or sidebar |
+| `gg`, `G`, `Enter` | Jump to the first item, jump to the last item, or open the selection |
+| `/` | Search the library |
+| `Alt+h`, `Alt+b`, `Alt+m`, `Alt+t` | Go home, open the builder, toggle the sidebar, or toggle CRT effects |
+| `Esc` | Leave a field, dismiss a dialog, or return home |
 
 ### Chain Builder
 
 Double-click a node to edit its key. Press `Esc` to dismiss a dialog.
 
-### 🔒 Cipher Pages (Vim Mode)
-*   `Normal Mode` (Default):
-    *   `i`: Enter **Insert Mode** (type message)
-    *   `k`: Enter **Key Mode** (edit cipher settings)
-    *   `1, 2, 3`: Switch between Theory, Encrypt, and Decrypt tabs
-    *   `e`: Trigger Encrypt
-    *   `d`: Trigger Decrypt
-    *   `c`: Trigger Crack (Cryptanalysis)
-    *   `y`: Yank (Copy) output to clipboard
-    *   `x`: Clear active tab
-*   `Insert / Key Mode`:
-    *   `Esc`: Return to **Normal Mode**
+### Cipher pages
+
+Use `1`, `2`, or `3` for Theory, Encrypt, or Decrypt. Press `i` to enter a
+message or `k` to edit a key. Press `Esc` to return to Normal mode.
+
+| Keys | Action in Normal mode |
+| --- | --- |
+| `e`, `d`, `c` | Encrypt, decrypt, or try to recover a key when supported |
+| `y`, `x` | Copy output or clear the current tab |
+| `m` | Change the encoding or position mode on steganography pages |
+| `g`, `r` | Generate cover text for Bacon or Acrostics, or reveal a hidden emoji message |
+
+Each technique has one session. Switching windows keeps your work in memory.
+Reloading clears drafts.
 
 ---
 

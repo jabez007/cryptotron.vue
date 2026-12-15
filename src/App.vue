@@ -3,9 +3,23 @@
     <div v-if="isCrtEnabled" class="crt-overlay"></div>
     <div v-if="isCrtEnabled" class="scanlines"></div>
     <header>
-      <div class="logo" @click="router.push({ name: 'cryptotron-home' })">
-        <img alt="Vue logo" src="@/assets/logo.png" width="50" height="50" />
+      <button
+        class="logo"
+        aria-label="CryptoTron home"
+        @click="router.push({ name: 'cryptotron-home' })"
+      >
+        <img alt="" src="@/assets/logo.png" width="50" height="50" />
         CryptoTron
+      </button>
+      <div class="windows" v-if="windows.length">
+        <button
+          v-for="item in windows"
+          :key="item.id"
+          :aria-pressed="workspace.active === item.id"
+          @click="open(item.id)"
+        >
+          {{ item.label }}
+        </button>
       </div>
 
       <div class="header-actions">
@@ -42,7 +56,7 @@
           v-if="
             'category' in item &&
             item.category &&
-            (index === 0 || (menuItems[index - 1] as any).category !== item.category)
+            (index === 0 || menuItems[index - 1].category !== item.category)
           "
           class="nav-category"
         >
@@ -74,15 +88,25 @@
       </template>
     </nav>
 
-    <div id="app-content" :inert="menuOpen || undefined">
-      <RouterView v-slot="{ Component, route }">
-        <transition name="cyber-glitch" mode="out-in">
-          <component :is="Component" :key="route.name" />
-        </transition>
-      </RouterView>
+    <div
+      id="app-content"
+      :class="{ split: workspace.split && !workspace.zoom }"
+      :inert="menuOpen || undefined"
+    >
+      <SessionPane
+        v-for="item in workspace.sessions"
+        :key="item.id"
+        :session="item"
+        :active="item.id === workspace.active"
+        v-show="item.id === workspace.active || (item.id === workspace.split && !workspace.zoom)"
+        @focusin="activate(item.id)"
+        @pointerdown="activate(item.id)"
+      />
     </div>
-
     <footer class="app-footer">
+      <span class="mode">{{ active?.mode || 'Normal' }}</span>
+      <span class="context">{{ active?.label }}</span>
+      <span class="hints" role="status">{{ workspace.notice || active?.hints }}</span>
       <button
         class="bug-report-btn"
         aria-label="Report a bug or issue"
@@ -99,191 +123,134 @@
 import IconBug from '@/components/icons/IconBug.vue'
 import IconDocumentation from '@/components/icons/IconDocumentation.vue'
 import CyberIcon from '@/components/icons/CyberIcon.vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { nextTick, onMounted, onUnmounted, ref, watch, computed } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { computed, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { createWorkspace, workspaceKey } from '@/workspace'
+import { destinations, movement } from '@/library'
+import SessionPane from './components/SessionPane.vue'
 
 const router = useRouter()
 const route = useRoute()
-
-// CRT Persistence and Logic
+const workspace = createWorkspace()
+provide(workspaceKey, workspace)
+const active = computed(() => workspace.sessions.find((item) => item.id === workspace.active))
+const windows = computed(() => workspace.sessions.filter((item) => item.id !== 'home'))
 const isCrtEnabled = ref(localStorage.getItem('crt-enabled') !== 'false')
-
-const toggleCrt = () => {
+function toggleCrt() {
   isCrtEnabled.value = !isCrtEnabled.value
-  localStorage.setItem('crt-enabled', isCrtEnabled.value.toString())
+  localStorage.setItem('crt-enabled', String(isCrtEnabled.value))
 }
-
-/* nav menu */
 const menuOpen = ref(false)
 const menuSelectedIndex = ref(0)
-
-/* Check if runing as sub-app to avoid displaying duplicate home links */
-const isSubApp = ref(false)
-
-const baseMenuItems = [
-  { name: 'cryptotron-home', label: 'Home' },
-  { name: 'cryptotron-about', label: 'About' },
-  { name: 'cryptotron-builder', label: 'BYOA' },
-  { name: 'cryptotron-affine', label: 'Affine', category: 'Substitution Ciphers' },
-  { name: 'cryptotron-caesar', label: 'Caesar', category: 'Substitution Ciphers' },
-  { name: 'cryptotron-substitution', label: 'Simple', category: 'Substitution Ciphers' },
-  { name: 'cryptotron-polybius', label: 'Polybius', category: 'Grid & Fractionation' },
-  { name: 'cryptotron-playfair', label: 'Playfair', category: 'Grid & Fractionation' },
-  { name: 'cryptotron-autokey', label: 'Autokey', category: 'Polyalphabetic Ciphers' },
-  { name: 'cryptotron-beaufort', label: 'Beaufort', category: 'Polyalphabetic Ciphers' },
-  { name: 'cryptotron-vigenere', label: 'Vigenère', category: 'Polyalphabetic Ciphers' },
-  { name: 'cryptotron-bacon', label: "Bacon's Encoding", category: 'Steganography' },
-  { name: 'cryptotron-emoji-smuggling', label: 'Emoji Smuggling', category: 'Steganography' },
-  { name: 'cryptotron-acrostic', label: 'Acrostics', category: 'Steganography' },
-  { name: 'cryptotron-rail-fence', label: 'Rail-Fence', category: 'Transposition Ciphers' },
-  { name: 'cryptotron-columnar', label: 'Columnar', category: 'Transposition Ciphers' },
-]
-
-const menuItems = computed(() => {
-  if (isSubApp.value) {
-    return [{ path: '/', label: 'Back to Parent', isRoot: true }, ...baseMenuItems]
-  }
-  return baseMenuItems
-})
-
-const toggleMenu = () => {
-  menuOpen.value = !menuOpen.value
-  if (menuOpen.value) {
-    // Find index of current route or default to 0
-    const currentIndex = menuItems.value.findIndex((item) => {
-      if ('name' in item) return item.name === route.name
-      return false
-    })
-    menuSelectedIndex.value = currentIndex !== -1 ? currentIndex : 0
-
-    // Ensure selection is visible on open
-    nextTick(() => {
-      const activeLink = document.querySelector('nav.nav-overlay a.keyboard-selected')
-      activeLink?.scrollIntoView({ block: 'center' })
-    })
-  }
+const menuItems = computed(() =>
+  router.resolve('/').name === 'cryptotron-home'
+    ? destinations
+    : [{ path: '/', label: 'Back to parent', isRoot: true, category: '' }, ...destinations],
+)
+const move = movement()
+function focusPane() {
+  nextTick(() => {
+    const pane = document.querySelector<HTMLElement>('.session-pane.current')
+    const target = pane?.querySelector<HTMLElement>('[data-autofocus],[data-vim-mode]')
+    ;(target ?? pane)?.focus({ preventScroll: true })
+  })
 }
-
-// Watch selection to handle scrolling
-watch(menuSelectedIndex, () => {
-  if (menuOpen.value) {
-    nextTick(() => {
-      const activeLink = document.querySelector('nav.nav-overlay a.keyboard-selected')
-      const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth'
-      activeLink?.scrollIntoView({ behavior, block: 'center' })
-    })
-  }
-})
-
-const closeMenu = () => {
+function toggleMenu() {
+  if (menuOpen.value) return closeMenu()
+  menuSelectedIndex.value = Math.max(
+    0,
+    menuItems.value.findIndex((item) => 'name' in item && item.name === route.name),
+  )
+  menuOpen.value = true
+}
+function closeMenu() {
+  if (!menuOpen.value) return
   menuOpen.value = false
+  focusPane()
 }
-
-const handleGlobalKeydown = (e: KeyboardEvent) => {
-  // Ignore if typing in an input, select or editable element
-  if (!(e.target instanceof HTMLElement) || document.querySelector('dialog[open]')) return
-  const target = e.target
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return
-
-  const key = e.key.toLowerCase()
-
-  // Menu Navigation
-  if (menuOpen.value) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      menuSelectedIndex.value = (menuSelectedIndex.value + 1) % menuItems.value.length
-      return
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      menuSelectedIndex.value =
-        (menuSelectedIndex.value - 1 + menuItems.value.length) % menuItems.value.length
-      return
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      const item = menuItems.value[menuSelectedIndex.value]
-      if ('path' in item) {
-        window.location.href = item.path
-      } else {
-        router.push({ name: item.name })
-      }
-      closeMenu()
-      return
-    }
-  }
-
-  // Terminal Shortcuts (Alt + Key)
-  if (e.altKey) {
-    switch (key) {
-      case 'h':
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        router.push({ name: 'cryptotron-home' })
-        break
-      case 'b':
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        router.push({ name: 'cryptotron-builder' })
-        break
-      case 'm':
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        toggleMenu()
-        break
-      case 't':
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        toggleCrt()
-        break
-    }
-  }
-
-  // Escape to Home
-  if (e.key === 'Escape') {
-    // Check if target is in a component handling its own Escape (like CipherCard in Vim mode)
-    if (e.target instanceof HTMLElement) {
-      const target = e.target
-      const vimContainer = target.closest('[data-vim-mode]')
-      const vimMode = vimContainer?.getAttribute('data-vim-mode')
-
-      if (vimMode === 'insert' || vimMode === 'key') {
-        // Let the component handle it
-        return
-      }
-    }
-
-    e.preventDefault()
-    e.stopImmediatePropagation()
-    if (menuOpen.value) closeMenu()
-    else router.push({ name: 'cryptotron-home' })
-  }
+watch([menuSelectedIndex, menuOpen], () => {
+  if (menuOpen.value)
+    nextTick(() => {
+      const link = document.querySelector<HTMLElement>('nav.nav-overlay a.keyboard-selected')
+      link?.focus({ preventScroll: true })
+      link?.scrollIntoView({ block: 'nearest' })
+    })
+})
+function open(id: string) {
+  closeMenu()
+  return router.push({ name: 'cryptotron-' + id })
 }
-
+function activate(id: string) {
+  if (workspace.active !== id && id === workspace.split) open(id)
+}
 watch(
-  () => route.fullPath,
-  () => {
+  () => route.name,
+  (name) => {
+    const entry = destinations.find((item) => item.name === name)
+    const view = route.matched[route.matched.length - 1]?.components?.default
+    if (!entry || !view) return
+    const id = entry.name.slice('cryptotron-'.length)
+    const existing = workspace.sessions.find((item) => item.id === id)
+    if (existing) existing.view = markRaw(view)
+    else {
+      workspace.sessions.push({
+        id,
+        label: entry.label,
+        view: markRaw(view),
+        draft: {},
+        mode: 'Normal',
+        hints: '',
+        run: () => {},
+      })
+    }
+    if (id === workspace.split) workspace.split = workspace.active
+    else if (id !== workspace.active) workspace.split = ''
+    workspace.zoom = false
+    workspace.active = id
     closeMenu()
   },
+  { immediate: true },
 )
-
-onMounted(() => {
-  const root = router.resolve({ path: '/' })
-  console.debug(`Root route resolved to ${root.name as string}`)
-  isSubApp.value = root.name !== 'cryptotron-home'
-
-  // Use capture: true so the global listener (menu shortcuts) runs BEFORE component listeners
-  window.addEventListener('keydown', handleGlobalKeydown, { capture: true })
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleGlobalKeydown, { capture: true })
-})
+function shortcut(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey) return false
+  if (e.altKey) {
+    if (e.key === 'h') open('home')
+    else if (e.key === 'b') open('builder')
+    else if (e.key === 't') toggleCrt()
+    else return false
+  } else if (e.key === 'Escape') open('home')
+  else if (workspace.active === 'home' && e.key === '/') active.value?.run('search')
+  else if (workspace.active === 'home' && e.key === 'b') open('builder')
+  else return false
+  return true
+}
+function handleGlobalKeydown(e: KeyboardEvent) {
+  if (
+    e.defaultPrevented ||
+    !(e.target instanceof HTMLElement) ||
+    e.isComposing ||
+    document.querySelector('dialog[open]')
+  )
+    return
+  if (menuOpen.value) {
+    if (e.key === 'Escape' || (e.altKey && e.key === 'm')) closeMenu()
+    else if (e.key === 'Enter')
+      document.querySelector<HTMLElement>('nav.nav-overlay a.keyboard-selected')?.click()
+    else if (e.key === 'Tab')
+      menuSelectedIndex.value = move(
+        e.shiftKey ? 'k' : 'j',
+        menuSelectedIndex.value,
+        menuItems.value.length,
+      )
+    else menuSelectedIndex.value = move(e.key, menuSelectedIndex.value, menuItems.value.length)
+  } else if (e.target.matches('input,select,textarea,[contenteditable=true]')) return
+  else if (e.altKey && e.key === 'm') toggleMenu()
+  else if (!shortcut(e)) return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+}
+onMounted(() => window.addEventListener('keydown', handleGlobalKeydown, true))
+onUnmounted(() => window.removeEventListener('keydown', handleGlobalKeydown, true))
 
 /* Bug report functionality */
 const openIssues = () => {
@@ -296,6 +263,7 @@ const openIssues = () => {
 <style>
 @import '@/assets/base.css';
 @import '@/assets/ui-elements.css';
+@import '@/assets/workstation.css';
 
 /* Accessibility: Respect OS-level reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
@@ -328,13 +296,6 @@ const openIssues = () => {
   .cryptotron-app .nav-overlay,
   .cryptotron-app .cipher-button::before,
   .cryptotron-app .tab-panel.active {
-    animation: none !important;
-    transition: none !important;
-  }
-
-  /* Route transitions */
-  .cryptotron-app .cyber-glitch-enter-active,
-  .cryptotron-app .cyber-glitch-leave-active {
     animation: none !important;
     transition: none !important;
   }
@@ -394,15 +355,15 @@ const openIssues = () => {
 
 @keyframes crt-flicker {
   0% {
-    opacity: 0.97;
+    opacity: 0.48;
   }
 
   50% {
-    opacity: 1;
+    opacity: 0.55;
   }
 
   100% {
-    opacity: 0.98;
+    opacity: 0.46;
   }
 }
 
@@ -520,21 +481,21 @@ header {
 
 .nav-overlay {
   position: fixed;
-  top: 50px;
+  top: 60px;
   right: -100%;
   width: min(350px, 100vw);
-  height: calc(100vh - 50px);
+  height: calc(100dvh - 60px);
   background: linear-gradient(135deg, var(--cryptotron-darker-bg) 0%, rgba(15, 15, 25, 0.98) 100%);
   backdrop-filter: blur(20px);
   border-left: 2px solid var(--cryptotron-neon-cyan);
   box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
-  transition: right 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  transition: right 0.15s cubic-bezier(0.25, 0.46, 0.45, 0.94);
   z-index: 1000;
   padding: 2rem;
   padding-bottom: 5rem;
   /* Standard bottom padding */
   overflow-y: auto;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 .nav-overlay.active {
@@ -543,10 +504,10 @@ header {
 
 .nav-overlay-bg {
   position: fixed;
-  top: calc(50px + 2rem + 2px);
+  top: 60px;
   left: 0;
   width: 100%;
-  height: calc(100vh - 50px - 5rem);
+  height: calc(100dvh - 60px);
   background: rgba(0, 0, 0, 0.7);
   opacity: 0;
   visibility: hidden;
@@ -665,195 +626,125 @@ nav a.router-link-exact-active:hover {
   margin-top: 0;
 }
 
-#app-content {
-  min-height: calc(100vh - 50px - 2rem - 2px);
-  max-height: calc(100vh - 50px - 2rem - 2px);
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  padding-bottom: 5rem;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  place-items: center;
+.cryptotron-app {
+  display: grid;
+  grid-template-rows: 60px minmax(0, 1fr) auto;
+  height: 100dvh;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
-
-/* Footer Styles */
-.app-footer {
-  min-width: 100%;
-  background: linear-gradient(135deg, var(--cryptotron-darker-bg) 0%, rgba(15, 15, 25, 0.95) 100%);
-  /*border-top: 2px solid var(--cryptotron-neon-cyan);*/
-  box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
-  padding: 0.5rem 2rem;
-  display: flex;
-  justify-content: flex-start;
-  align-items: flex-start;
-  backdrop-filter: blur(10px);
-  position: sticky;
-  bottom: 0;
-  z-index: 50;
+header {
+  padding: 0.35rem 1.1rem;
+  gap: 1.3rem;
+  border-width: 1px;
 }
-
-.bug-report-btn {
+.header-actions {
+  gap: 0.8rem;
+}
+.logo {
+  border: 0;
+  font-size: 1.4rem;
+  animation: none;
+}
+.logo img {
+  width: 40px;
+  height: 40px;
+}
+.windows {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: transparent;
-  border: 1px solid var(--cryptotron-neon-cyan);
-  border-radius: 12px;
-  padding: 0.5rem;
-  color: var(--cryptotron-neon-cyan);
-  font-family: 'Space Mono', monospace;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 1px;
+  overflow-x: auto;
+  flex: 1;
+  gap: 0.55rem;
+}
+.windows button {
+  color: var(--text-secondary);
+  padding: 0.4rem 0.7rem;
+  background: none;
+  border: 0;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.3s ease;
-  position: relative;
+  font: 0.85rem var(--mono);
+}
+.windows button[aria-pressed='true'] {
+  color: var(--cryptotron-neon-cyan);
+  border-bottom: 2px solid currentColor;
+  background: var(--panel);
+}
+#app-content {
+  display: flex;
+  min-height: 0;
   overflow: hidden;
 }
-
-.bug-report-btn:hover {
-  background: rgba(0, 255, 255, 0.1);
-  box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
-  transform: translateY(-2px);
+#app-content.split .current {
+  box-shadow: inset 0 0 0 1px var(--cryptotron-neon-cyan);
 }
-
-.bug-report-btn:active {
-  transform: translateY(0);
+.app-footer {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.35rem 0.85rem;
+  font-size: 0.86rem;
 }
-
-.bug-report-btn svg {
-  transition: all 0.3s ease;
+.mode {
+  font: 700 0.86rem var(--mono);
+  letter-spacing: 0.06em;
+  color: #050916;
+  background: var(--cryptotron-neon-cyan);
+  border: 0;
+  text-transform: uppercase;
+  padding: 0.4rem 0.8rem;
 }
-
-.bug-report-btn:hover svg {
-  animation: bug-wiggle 0.6s ease-in-out;
+.context {
+  color: var(--cryptotron-neon-magenta);
 }
-
-.bug-text {
-  font-weight: 600;
+.hints {
+  white-space: pre;
+  flex: 1;
+  overflow: auto;
 }
-
-@keyframes bug-wiggle {
-  0%,
-  100% {
-    transform: rotate(0deg);
-  }
-
-  25% {
-    transform: rotate(-5deg) scale(1.1);
-  }
-
-  75% {
-    transform: rotate(5deg) scale(1.1);
-  }
+.bug-report-btn {
+  background: none;
+  cursor: pointer;
+  border: 0;
+  color: var(--cryptotron-neon-cyan);
+  width: 24px;
+  height: 24px;
 }
-
-/* Transition Animations */
-
-/* Cyber Glitch */
-.cyber-glitch-enter-active {
-  animation: glitch-enter 0.8s ease-out;
-}
-
-.cyber-glitch-leave-active {
-  animation: glitch-leave 0.8s ease-in;
-}
-
-/* Keyframe Animations */
-@keyframes glitch-effect {
-  0%,
-  100% {
-    transform: translateX(0);
+@media (max-width: 900px) {
+  .windows,
+  .prefix,
+  .context {
+    display: none;
   }
-
-  10% {
-    transform: translateX(-2px) scaleX(1.01);
+  .app-footer {
+    gap: 0.45rem;
+    padding: 0.35rem;
   }
-
-  20% {
-    transform: translateX(2px) scaleX(0.99);
+  .hints {
+    font-size: 0.78rem;
   }
-
-  30% {
-    transform: translateX(-1px) scaleX(1.005);
+  .logo {
+    font-size: 1.08rem;
+    padding: 0;
   }
-
-  40% {
-    transform: translateX(1px) scaleX(0.995);
+  .logo img {
+    width: 31px;
+    height: 31px;
   }
-
-  50% {
-    transform: translateX(-0.5px) scaleX(1.002);
+  header {
+    padding: 0.4rem 0.65rem;
+    gap: 0.35rem;
   }
-}
-
-@keyframes glitch-enter {
-  0% {
-    opacity: 0;
-    transform: translateX(-100px) rotateY(90deg);
-    filter: hue-rotate(180deg) contrast(2) brightness(0.5);
+  .header-actions {
+    gap: 0.5rem;
   }
-
-  20% {
-    transform: translateX(10px) rotateY(0deg);
-    filter: hue-rotate(90deg) contrast(1.5) brightness(1.2);
+  .bug-report-btn {
+    display: none;
   }
-
-  40% {
-    transform: translateX(-5px) rotateY(0deg);
-    filter: hue-rotate(-45deg) contrast(1.2) brightness(1.1);
-  }
-
-  60% {
-    transform: translateX(2px) rotateY(0deg);
-    filter: hue-rotate(20deg) contrast(1.1) brightness(1.05);
-  }
-
-  80% {
-    transform: translateX(-1px) rotateY(0deg);
-    filter: hue-rotate(-10deg) contrast(1.05) brightness(1.02);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateX(0) rotateY(0deg);
-    filter: hue-rotate(0deg) contrast(1) brightness(1);
-  }
-}
-
-@keyframes glitch-leave {
-  0% {
-    opacity: 1;
-    transform: translateX(0) rotateY(0deg);
-    filter: hue-rotate(0deg) contrast(1) brightness(1);
-  }
-
-  20% {
-    transform: translateX(-2px) rotateY(0deg);
-    filter: hue-rotate(-20deg) contrast(1.1) brightness(0.9);
-  }
-
-  40% {
-    transform: translateX(5px) rotateY(0deg);
-    filter: hue-rotate(45deg) contrast(1.3) brightness(0.7);
-  }
-
-  60% {
-    transform: translateX(-10px) rotateY(0deg);
-    filter: hue-rotate(-90deg) contrast(1.6) brightness(0.5);
-  }
-
-  80% {
-    transform: translateX(50px) rotateY(45deg);
-    filter: hue-rotate(-180deg) contrast(2) brightness(0.3);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateX(100px) rotateY(90deg);
-    filter: hue-rotate(-270deg) contrast(3) brightness(0);
+  #app-content.split {
+    flex-direction: column;
   }
 }
 </style>
