@@ -23,6 +23,7 @@
       </div>
 
       <div class="header-actions">
+        <button class="tool" aria-label="Keyboard help" @click="show('help')">?</button>
         <button
           class="crt-toggle-btn"
           @click="toggleCrt"
@@ -104,9 +105,11 @@
       />
     </div>
     <footer class="app-footer">
-      <span class="mode">{{ active?.mode || 'Normal' }}</span>
+      <button class="mode" @click="show('leader')">{{ active?.mode || 'Normal' }}</button>
       <span class="context">{{ active?.label }}</span>
       <span class="hints" role="status">{{ workspace.notice || active?.hints }}</span>
+      <button class="tool" @click="show('command')"><kbd>:</kbd> Commands</button>
+      <button class="tool prefix" @click="show('leader')">Space</button>
       <button
         class="bug-report-btn"
         aria-label="Report a bug or issue"
@@ -116,6 +119,15 @@
         <IconBug />
       </button>
     </footer>
+    <CommandDeck
+      v-if="deck"
+      :page="deck"
+      :workspace="workspace"
+      :history="history"
+      @close="closeDeck"
+      @execute="execute"
+      @discard="discard"
+    />
   </div>
 </template>
 
@@ -128,6 +140,8 @@ import { computed, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watc
 import { createWorkspace, workspaceKey } from '@/workspace'
 import { destinations, movement } from '@/library'
 import SessionPane from './components/SessionPane.vue'
+import CommandDeck from './components/CommandDeck.vue'
+import { useCommands } from './commands'
 
 const router = useRouter()
 const route = useRoute()
@@ -199,7 +213,7 @@ watch(
         view: markRaw(view),
         draft: {},
         mode: 'Normal',
-        hints: '',
+        hints: '? Help',
         run: () => {},
       })
     }
@@ -211,19 +225,17 @@ watch(
   },
   { immediate: true },
 )
-function shortcut(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey) return false
-  if (e.altKey) {
-    if (e.key === 'h') open('home')
-    else if (e.key === 'b') open('builder')
-    else if (e.key === 't') toggleCrt()
-    else return false
-  } else if (e.key === 'Escape') open('home')
-  else if (workspace.active === 'home' && e.key === '/') active.value?.run('search')
-  else if (workspace.active === 'home' && e.key === 'b') open('builder')
-  else return false
-  return true
+async function discard(id: string) {
+  if (workspace.active === id) await open('home')
+  if (workspace.split === id) workspace.split = ''
+  workspace.sessions = workspace.sessions.filter((item) => item.id !== id)
 }
+const { deck, show, closeDeck, history, execute, shortcut } = useCommands(
+  workspace,
+  open,
+  toggleCrt,
+  focusPane,
+)
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (
     e.defaultPrevented ||
@@ -695,6 +707,7 @@ header {
   border: 0;
   text-transform: uppercase;
   padding: 0.4rem 0.8rem;
+  cursor: pointer;
 }
 .context {
   color: var(--cryptotron-neon-magenta);

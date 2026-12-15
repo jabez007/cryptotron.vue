@@ -19,19 +19,24 @@ CryptoTron is an interactive, cyberpunk-themed digital laboratory for exploring 
 ## Workstation controls
 
 The library lists every technique. Edit the sample input on a classical cipher to
-preview its output.
+preview its output. Use **?** to see shortcuts in the app.
 
 | Keys | Action |
 | --- | --- |
 | Arrow keys or `h j k l` | Move through the library or sidebar |
 | `gg`, `G`, `Enter` | Jump to the first item, jump to the last item, or open the selection |
-| `/` | Search the library |
+| `/` | Search the library or find another cipher |
 | `Alt+h`, `Alt+b`, `Alt+m`, `Alt+t` | Go home, open the builder, toggle the sidebar, or toggle CRT effects |
-| `Esc` | Leave a field, dismiss a dialog, or return home |
+| `Space` | Show the prefix menu. On touchscreens, tap the mode in the footer |
+| `Space s`, `Space w` | Manage sessions or switch to the next window |
+| `Space h`, `Space l` | Switch between panes or cycle through sessions |
+| `Space z` | Zoom or restore the current pane in a split |
+| `Esc` | Leave a field, dismiss a dialog, undo zoom, exit a split, or return home |
+| `:` | Open the command line. Use Tab to complete, ↑ to recall, and Enter to run |
 
-### Chain Builder
-
-Double-click a node to edit its key. Press `Esc` to dismiss a dialog.
+Some browsers use `Ctrl+w` to close the browser tab. Use the Space prefix
+for window navigation. If your browser passes `Ctrl+w` to the app, follow it
+with `h`, `j`, `k`, or `l`.
 
 ### Cipher pages
 
@@ -44,6 +49,17 @@ message or `k` to edit a key. Press `Esc` to return to Normal mode.
 | `y`, `x` | Copy output or clear the current tab |
 | `m` | Change the encoding or position mode on steganography pages |
 | `g`, `r` | Generate cover text for Bacon or Acrostics, or reveal a hidden emoji message |
+
+### Chain Builder
+
+Double-click a node to edit its key. Press `Esc` to dismiss a dialog.
+
+### Commands and sessions
+
+- `:open caesar` opens Caesar. `:set shift=3` changes its key.
+- `:encrypt`, `:decrypt`, `:clear`, and `:yank` act on the active session.
+- `:split vigenere` shows Vigenère alongside the current session.
+- `:help` opens the shortcut guide.
 
 Each technique has one session. Switching windows keeps your work in memory.
 Reloading clears drafts.

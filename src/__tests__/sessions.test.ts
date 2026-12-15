@@ -1,11 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { markRaw, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
+import Caesar from '@/views/CaesarView.vue'
+import { createWorkspace, sessionKey, type Session } from '@/workspace'
 import { library, matches, movement } from '@/library'
+import { resolveId, useCommands } from '@/commands'
 import routes from '@/router/routes'
 
+function makeSession(): Session {
+  return reactive({
+    id: 'caesar',
+    label: 'Caesar',
+    view: markRaw(Caesar),
+    mode: '',
+    hints: '',
+    draft: {},
+    run: () => {},
+  })
+}
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
 })
@@ -15,6 +29,31 @@ afterEach(() => {
 })
 
 describe('workstation', () => {
+  it('uses the same editor validation for commands and the shift field', async () => {
+    const session = makeSession()
+    const view = mount(Caesar, { global: { provide: { [sessionKey as symbol]: session } } })
+    session.run('set', 'shift=3')
+    await nextTick()
+    expect(view.get<HTMLInputElement>('input[type=number]').element.value).toBe('3')
+    expect(() => session.run('set', 'shift=99')).toThrow('Must be between')
+    await view.get('textarea').setValue('HELLO')
+    session.run('encrypt')
+    await nextTick()
+    expect(view.get('.terminal-text').text()).toBe('KHOOR')
+    view.unmount()
+  })
+  it('routes split and zoom commands and keeps command history in memory', async () => {
+    const workspace = createWorkspace()
+    workspace.active = 'caesar'
+    const commands = useCommands(workspace, async (id) => (workspace.active = id), vi.fn(), vi.fn())
+    commands.show('command')
+    await commands.execute('split vigenere')
+    expect(workspace.active).toBe('vigenere')
+    expect(workspace.split).toBe('caesar')
+    expect(commands.history.value).toEqual(['split vigenere'])
+    await commands.execute('zoom')
+    expect(workspace.zoom).toBe(true)
+  })
   it('restores an open cipher and its state through the router', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: routes() })
     await router.push('/caesar')
@@ -31,6 +70,7 @@ describe('workstation', () => {
     app.unmount()
   })
   it('looks up labels and moves through the full library', () => {
+    expect(resolveId('Vigenère')).toBe('vigenere')
     expect(matches('Polybius', 'plbs')).toBe(true)
     const move = movement()
     expect(move('G', 0, 13)).toBe(12)

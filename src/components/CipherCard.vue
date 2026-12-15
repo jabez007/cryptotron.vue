@@ -145,13 +145,14 @@
 </template>
 
 <script setup lang="ts">
-import { watchEffect, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { provide, watchEffect, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { PropType } from 'vue'
 import CipherOutput from './CipherOutput.vue'
 import CipherFeedback from './CipherFeedback.vue'
 import ScanLine from './ScanLine.vue'
 import CyberIcon from './icons/CyberIcon.vue'
 
+import { registerKeyEditor, type SetKey } from './keys/mixin'
 import { useSession } from '@/workspace'
 const session = useSession()
 const special: Record<string, string> = {
@@ -504,7 +505,30 @@ const actions: Record<string, () => void> = {
   },
   y: yankOutput,
 }
+let setKey: SetKey | undefined
+provide(registerKeyEditor, (handler) => {
+  setKey = handler
+})
 if (session) {
+  session.run = (action, arg) => {
+    if (action === 'set') {
+      if (!arg || !setKey) throw Error('Choose a key field in the editor')
+      const [name, value] = arg.split('=')
+      setKey(name, value)
+      if (cipherActiveTab.value === 'theory') switchTab('encrypt')
+      return
+    }
+    if (action === 'crack' && !props.crackAlgorithm)
+      throw Error('This technique does not support cracking.')
+    const shortcut: Record<string, string> = {
+      encrypt: 'e',
+      decrypt: 'd',
+      crack: 'c',
+      clear: 'x',
+      yank: 'y',
+    }
+    actions[shortcut[action] ?? action]?.()
+  }
   watchEffect(() => {
     session.mode = showYankedTooltip.value
       ? 'Yanked'
