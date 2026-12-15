@@ -23,7 +23,7 @@ preview its output. Use **?** to see shortcuts in the app.
 
 | Keys | Action |
 | --- | --- |
-| Arrow keys or `h j k l` | Move through the library or sidebar |
+| Arrow keys or `h j k l` | Move through the library, sidebar, or chain |
 | `gg`, `G`, `Enter` | Jump to the first item, jump to the last item, or open the selection |
 | `/` | Search the library or find another cipher |
 | `Alt+h`, `Alt+b`, `Alt+m`, `Alt+t` | Go home, open the builder, toggle the sidebar, or toggle CRT effects |
@@ -47,18 +47,32 @@ message or `k` to edit a key. Press `Esc` to return to Normal mode.
 | --- | --- |
 | `e`, `d`, `c` | Encrypt, decrypt, or try to recover a key when supported |
 | `y`, `x` | Copy output or clear the current tab |
+| `n`, `p` | Step forward or back in a transformation |
 | `m` | Change the encoding or position mode on steganography pages |
 | `g`, `r` | Generate cover text for Bacon or Acrostics, or reveal a hidden emoji message |
 
+Caesar, Affine, Rail-Fence, Vigenère, Polybius, and Playfair show a
+transformation after a successful run. Editing the input or key clears the
+previous result on these pages.
+
 ### Chain Builder
 
-Double-click a node to edit its key. Press `Esc` to dismiss a dialog.
+Press `a` to add a node. Use `Enter` or double-click to edit its key.
+Use `dd` to delete the selected node, `u` to undo, and `Ctrl+r` to redo.
+The toolbar also offers Undo and Redo. Use **Graph** to toggle the canvas.
+Double-click a connection to detach it.
+
+Press `i` to enter a message and `Esc` to finish. Choose **Encrypt** or
+**Decrypt**. The builder displays the final output first. Use `p` to inspect
+the previous step and `n` to advance in execution order. Decryption runs
+the chain in reverse. A chain can end with one steganography node.
 
 ### Commands and sessions
 
 - `:open caesar` opens Caesar. `:set shift=3` changes its key.
 - `:encrypt`, `:decrypt`, `:clear`, and `:yank` act on the active session.
 - `:split vigenere` shows Vigenère alongside the current session.
+- `:chain caesar | rail-fence` replaces the current graph. Undo restores it.
 - `:help` opens the shortcut guide.
 
 Each technique has one session. Switching windows keeps your work in memory.

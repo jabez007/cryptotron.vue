@@ -140,6 +140,20 @@
           </section>
         </div>
       </div>
+      <CipherTransformation
+        v-if="
+          visual &&
+          session &&
+          cipherActiveTab !== 'theory' &&
+          (cipherActiveTab === 'encrypt' ? encryptOutput : decryptOutput)
+        "
+        ref="diagram"
+        :type="session.id"
+        :config="cipherKey"
+        :reverse="cipherActiveTab === 'decrypt'"
+        :plain="cipherActiveTab === 'encrypt' ? encryptInput : decryptOutput"
+        :encoded="cipherActiveTab === 'encrypt' ? encryptOutput : decryptInput"
+      />
     </div>
   </div>
 </template>
@@ -152,6 +166,7 @@ import CipherFeedback from './CipherFeedback.vue'
 import ScanLine from './ScanLine.vue'
 import CyberIcon from './icons/CyberIcon.vue'
 
+import CipherTransformation from './CipherTransformation.vue'
 import { registerKeyEditor, type SetKey } from './keys/mixin'
 import { useSession } from '@/workspace'
 const session = useSession()
@@ -160,6 +175,10 @@ const special: Record<string, string> = {
   acrostic: 'm Position   g Generate',
   'emoji-smuggling': 'm Encoding   r Reveal',
 }
+const diagram = ref<InstanceType<typeof CipherTransformation>>()
+const visual =
+  session &&
+  ['caesar', 'affine', 'rail-fence', 'vigenere', 'polybius', 'playfair'].includes(session.id)
 const tabs = ['theory', 'encrypt', 'decrypt']
 const props = defineProps({
   title: {
@@ -504,6 +523,8 @@ const actions: Record<string, () => void> = {
     else if (cipherActiveTab.value === 'decrypt') clearDecrypt()
   },
   y: yankOutput,
+  n: () => diagram.value?.step(1),
+  p: () => diagram.value?.step(-1),
 }
 let setKey: SetKey | undefined
 provide(registerKeyEditor, (handler) => {
@@ -549,6 +570,7 @@ if (session) {
             'x Clear',
             'y Yank',
             cipherActiveTab.value === 'encrypt' ? special[session.id] : '',
+            diagram.value ? 'n/p Step' : '',
           ]
             .filter(Boolean)
             .join('   ')

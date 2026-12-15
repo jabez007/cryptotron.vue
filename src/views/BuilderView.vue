@@ -1,842 +1,462 @@
 <script setup lang="ts">
-import { onMounted, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import {
-  MarkerType,
   useVueFlow,
   VueFlow,
-  type Connection,
-  type Edge,
+  Handle,
+  Position,
   type Node,
+  type Edge,
+  type Connection,
 } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
+import { defaultEdges, defaultNodes } from '@/components/builder/constants'
 import {
-  availableCiphers,
-  cipherLookup,
-  defaultEdges,
-  defaultNodes,
-} from '@/components/builder/constants'
-import {
-  validateSteganographyTopology,
-  willCreateCycle,
-  GraphAnalyzer,
-} from '@/components/builder/utils'
+  serialize,
+  deserialize,
+  ordered,
+  sequence,
+  link,
+  trace,
+  makeNode,
+  validateEdge,
+  type Graph,
+  type Direction,
+  type Step,
+} from '@/components/builder/chain'
+import { isSteganographyType } from '@/components/builder/utils'
 import AddNodeModal from '@/components/builder/ModalAddNode.vue'
 import EditNodeModal from '@/components/builder/ModalEditNode.vue'
 import SaveGraphModal from '@/components/builder/ModalSaveGraph.vue'
 import CipherOutput from '@/components/CipherOutput.vue'
+import { useSession } from '@/workspace'
+import { movement } from '@/library'
 
-const isReady = ref(false)
+const session = useSession()
+const root = ref<HTMLElement>()
+const input = ref<HTMLTextAreaElement>()
+const file = ref<HTMLInputElement>()
+const error = ref('')
+const graph = ref(
+  deserialize(serialize({ nodes: defaultNodes, edges: defaultEdges })),
+) as Ref<Graph>
+const { fitView } = useVueFlow()
 
-const nodes = ref<Node[]>([])
-const edges = ref<Edge[]>([])
-
-const {
-  addEdges,
-  addNodes,
-  fitView,
-  getEdges,
-  getNodes,
-  onConnect,
-  onEdgeDoubleClick,
-  onEdgeUpdate,
-
-  onNodeDoubleClick,
-  removeEdges,
-
-  updateEdge,
-  updateNodeData,
-} = useVueFlow()
-
-onMounted(() => {
-  setTimeout(async () => {
-    nodes.value.push(...defaultNodes)
-    edges.value.push(...defaultEdges)
-    await nextTick()
-    isReady.value = true
-  }, 100)
+const selected = ref('')
+const editing = shallowRef<Node>()
+const adding = ref(false)
+const saving = ref(false)
+const showGraph = ref(!window.matchMedia?.('(max-width:680px)').matches)
+watch(showGraph, () => nextTick(() => fitView({ padding: 0.25 })))
+const past = ref<string[]>([])
+const future = ref<string[]>([])
+const message = ref(session?.draft.encrypt ?? '')
+const steps = ref<Step[]>([])
+const direction = ref<Direction>('encrypt')
+const move = movement()
+const chain = computed(() => {
+  try {
+    return ordered(graph.value)
+  } catch {
+    return graph.value.nodes
+  }
 })
-
-const showAddNodeModal = ref(false)
-const newNodeData = ref({
-  label: '',
-  type: 'caesar',
+const current = computed(() => chain.value.find((n) => n.id === selected.value) ?? chain.value[0])
+const step = computed(() => steps.value.find((item) => item.id === current.value?.id))
+const index = computed(() => chain.value.indexOf(current.value))
+const structureError = computed(() => {
+  try {
+    ordered(graph.value)
+    return ''
+  } catch (e) {
+    return String(e instanceof Error ? e.message : e)
+  }
 })
-
-// Add node modal functions
-const openAddNodeModal = () => {
-  newNodeData.value = {
-    label: '',
-    type: 'caesar',
-  }
-  showAddNodeModal.value = true
+function reset() {
+  steps.value = []
+  error.value = ''
 }
-
-const closeAddNodeModal = () => {
-  showAddNodeModal.value = false
-  newNodeData.value = {
-    label: '',
-    type: 'caesar',
-  }
+function remember() {
+  past.value.push(serialize(graph.value))
+  if (past.value.length > 50) past.value.shift()
+  future.value = []
 }
-
-const rejectBuilderAction = (message: string) => {
-  console.warn(message)
-  alert(message)
+function replace(value: Graph, record = true) {
+  if (record) remember()
+  graph.value = value
+  reset()
+  nextTick(() => requestAnimationFrame(() => fitView({ padding: 0.25 })))
 }
-
-const handleAddNode = (nodeData: { label: string; type: string }) => {
-  const selectedCipher = availableCiphers.find((c) => c.type === nodeData.type)
-  if (!selectedCipher) return
-
-  const nodeId = `node-${Date.now()}`
-  const label = nodeData.label || selectedCipher.label
-
-  const existingNodes = getNodes.value
-  const maxY = existingNodes.length > 0 ? Math.max(...existingNodes.map((n) => n.position.y)) : 0
-
-  const newNode = {
-    id: nodeId,
-    label,
-    data: {
-      label,
-      type: nodeData.type,
-      encryptAlgorithm: selectedCipher.encryptAlgorithm,
-      decryptAlgorithm: selectedCipher.decryptAlgorithm,
-      crackAlgorithm: selectedCipher.crackAlgorithm,
-      cipherKey: { ...selectedCipher.defaultKey },
-      cipherKeyComponent: selectedCipher.cipherKeyComponent,
-    },
-    position: {
-      x: 50 + (existingNodes.length % 4) * 150,
-      y: maxY + 120,
-    },
-  }
-
-  const topologyError = validateSteganographyTopology([...existingNodes, newNode], getEdges.value)
-  if (topologyError) {
-    rejectBuilderAction(topologyError)
-    return
-  }
-
-  addNodes([newNode])
-  setTimeout(async () => {
-    await nextTick()
-    fitView()
-  }, 100)
-  // closeAddNodeModal()
+function undo(redo = false) {
+  const [source, target] = redo ? [future, past] : [past, future]
+  const saved = source.value.pop()
+  if (!saved) return
+  target.value.push(serialize(graph.value))
+  replace(deserialize(saved), false)
 }
-
-const showNodeModal = ref(false)
-const selectedNode = ref<Node | null>(null)
-
-// Modal key editing functionality
-const openNodeModal = (node: Node) => {
-  selectedNode.value = { ...node }
-  setTimeout(async () => {
-    await nextTick()
-    showNodeModal.value = true
-  }, 20)
-}
-
-const closeNodeModal = () => {
-  showNodeModal.value = false
-  selectedNode.value = null
-}
-
-const handleUpdateNode = (node: Node) => {
-  if (selectedNode.value) {
-    updateNodeData(selectedNode.value.id, {
-      cipherKey: node.data.cipherKey,
-    })
-    // closeNodeModal()
+function attempt(operation: () => void) {
+  error.value = ''
+  try {
+    operation()
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Unable to change the chain.'
   }
 }
-
-onNodeDoubleClick(({ node }) => openNodeModal(node))
-
-const validateNewEdge = (
-  existingNodes: Node[],
-  existingEdges: Edge[],
-  newEdge: Connection,
-  oldEdge: Partial<Edge> = { source: '', target: '' },
-): string | null => {
-  console.debug('Validating new edge', newEdge, oldEdge)
-  const candidateEdges = oldEdge.id
-    ? existingEdges.filter((edge) => edge.id !== oldEdge.id)
-    : existingEdges
-
-  /* */
-  if (candidateEdges.some((e) => e.source === newEdge.source)) {
-    if (oldEdge.source !== newEdge.source) {
-      return `Node ${newEdge.source} already has an outgoing edge.`
-    }
-  }
-  if (candidateEdges.some((e) => e.target === newEdge.target)) {
-    if (oldEdge.target !== newEdge.target) {
-      return `Node ${newEdge.target} already has an incoming edge.`
-    }
-  }
-  /* */
-
-  if (willCreateCycle(candidateEdges, newEdge)) {
-    return `Connecting Node ${newEdge.source} to Node ${newEdge.target} will create a loop.`
-  }
-
-  const topologyError = validateSteganographyTopology(existingNodes, [
-    ...candidateEdges,
-    {
-      source: newEdge.source,
-      target: newEdge.target,
-    } as Edge,
-  ])
-
-  if (topologyError) {
-    return topologyError
-  }
-  /* */
-  return null
-}
-
-onConnect((connection) => {
-  console.debug('On Connect', connection)
-  /* */
-  const existing = getEdges.value
-  const currentNodes = getNodes.value
-  console.debug('Existing edges', existing)
-  const rejectionReason = validateNewEdge(currentNodes, existing, connection)
-  if (rejectionReason) {
-    rejectBuilderAction(rejectionReason)
-    return
-  }
-  /* */
-  addEdges({
-    ...connection,
-    updatable: true,
-    animated: true,
-    markerEnd: MarkerType.Arrow,
+function add({ type, label }: { type: string; label: string }) {
+  attempt(() => {
+    const node = makeNode(type, 'node-' + Date.now(), label)
+    const list = [...chain.value]
+    const last = list[list.length - 1]
+    if (last && isSteganographyType(last.data.type)) list.splice(-1, 0, node)
+    else list.push(node)
+    replace(sequence(list))
+    selected.value = node.id
   })
-})
-
-onEdgeUpdate(({ connection, edge }) => {
-  console.debug('On Edge Update', connection, edge)
-  /* */
-  const existing = getEdges.value
-  const currentNodes = getNodes.value
-  console.debug('Existing edges', existing)
-  const rejectionReason = validateNewEdge(currentNodes, existing, connection, edge)
-  if (rejectionReason) {
-    rejectBuilderAction(rejectionReason)
+}
+function remove() {
+  if (!current.value) return
+  replace(sequence(chain.value.filter((node) => node.id !== current.value.id)))
+  selected.value = ''
+}
+function reorder(by: number) {
+  const list = [...chain.value]
+  const from = index.value
+  if (!list[from + by]) return
+  const [item] = list.splice(from, 1)
+  list.splice(from + by, 0, item)
+  attempt(() => {
+    replace(sequence(list))
+    selected.value = item.id
+  })
+}
+function edit(node?: Node) {
+  if (!node) return
+  selected.value = node.id
+  editing.value = node
+}
+function update(node: Node) {
+  replace({
+    ...graph.value,
+    nodes: graph.value.nodes.map((item) =>
+      item.id === node.id ? { ...item, data: node.data } : item,
+    ),
+  })
+}
+function connect(connection: Connection, previous?: Edge) {
+  const edges = graph.value.edges.filter((edge) => edge.id !== previous?.id)
+  const edge = link(connection.source, connection.target)
+  attempt(() => {
+    validateEdge({ nodes: graph.value.nodes, edges }, edge)
+    replace({ ...graph.value, edges: [...edges, edge] })
+  })
+}
+function disconnect(edge: Edge) {
+  replace({ ...graph.value, edges: graph.value.edges.filter((item) => item.id !== edge.id) })
+}
+function run(action: string, arg?: string) {
+  if (action === 'chain' && arg) {
+    replace(sequence(arg.split('|').map((type, i) => makeNode(type, String(i + 1)))))
+    selected.value = ''
+  } else if (action === 'clear') message.value = ''
+  else if (action === 'encrypt' || action === 'decrypt') {
+    reset()
+    attempt(() => {
+      if (!message.value) throw Error('Enter a message to run the chain.')
+      direction.value = action
+      steps.value = trace(graph.value, action, message.value)
+      selected.value = steps.value[steps.value.length - 1].id
+    })
+  } else if (action === 'yank')
+    root.value?.querySelector<HTMLButtonElement>('.copy-button')?.click()
+  else throw Error('Choose Encrypt, Decrypt or Clear in the builder.')
+}
+function advance(delta: number) {
+  const order = steps.value.length ? steps.value : chain.value
+  const next = order.findIndex((item) => item.id === current.value?.id) + delta
+  if (order.length) selected.value = order[(next + order.length) % order.length].id
+}
+let lastDelete = 0
+const actions: Record<string, () => void> = {
+  a: () => (adding.value = true),
+  Enter: () => edit(current.value),
+  i: () => input.value?.focus(),
+  e: () => run('encrypt'),
+  x: () => run('clear'),
+  y: () => run('yank'),
+  n: () => advance(1),
+  p: () => advance(-1),
+  u: () => undo(),
+  d: () => {
+    if (Date.now() - lastDelete < 500) {
+      remove()
+      lastDelete = 0
+    } else lastDelete = Date.now()
+  },
+}
+function keyboard(e: KeyboardEvent) {
+  if (!(e.target instanceof HTMLElement) || e.target.closest('dialog') || e.altKey || e.metaKey)
+    return
+  if (e.target === input.value) {
+    if (e.key === 'Escape') root.value?.focus()
     return
   }
-  /* */
-  updateEdge(edge, connection)
-})
-
-onEdgeDoubleClick(({ edge, event }) => {
-  console.debug('One Edge Double-Click', event, edge)
-  removeEdges(edge)
-})
-
-// Save/Load functionality
-const showSaveModal = ref(false)
-
-const handleSaveGraph = (cipherName: string) => {
-  console.debug('Handling "save-graph" event, received named for cipher', cipherName)
-
-  const cipherGraph = {
-    nodes: getNodes.value.map((n) => ({
-      id: n.id,
-      label: n.label ?? n.data.label,
-      data: {
-        label: n.data.label ?? n.label,
-        type: n.data.type ?? 'foobar',
-        cipherKey: { ...n.data.cipherKey },
-      },
-      position: { ...n.position },
-    })),
-    edges: getEdges.value.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-    })),
+  if (e.key === 'd' && e.repeat) return
+  if (e.key !== 'd') lastDelete = 0
+  if (e.ctrlKey && e.key === 'r') undo(true)
+  else if (e.ctrlKey || (e.key === 'Enter' && e.target.closest('button'))) return
+  else if (actions[e.key]) actions[e.key]()
+  else {
+    const to = move(e.key, index.value, chain.value.length)
+    if (to === index.value || !chain.value[to]) return
+    selected.value = chain.value[to].id
+    nextTick(() => root.value?.querySelector<HTMLElement>('.chain [aria-pressed=true]')?.focus())
   }
-  console.debug('JSON of cipher graph', cipherGraph)
-
-  // Convert JSON to string with pretty-printing (2-space indent)
-  const cipherGraphStr = JSON.stringify(cipherGraph, null, 2)
-
-  // Create a Blob with the JSON data
-  const cipherGraphBlob = new Blob([cipherGraphStr], { type: 'application/json' })
-
-  // Create a download link
-  const url = URL.createObjectURL(cipherGraphBlob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${cipherName}.json`
-
-  // Trigger the download
-  document.body.appendChild(a)
-  a.click()
-
-  // Clean up
-  setTimeout(() => {
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }, 10)
+  e.preventDefault()
 }
-
-const handleLoadGraph = (cipherFile: File) => {
-  console.debug('Loading cipher graph from', cipherFile.name)
-
-  // Validate file type using MIME type and extension
-  const allowedMimeTypes = ['text/plain', 'application/json', 'text/json']
-  const allowedTypes = ['.txt', '.json', '.cipher']
-  const fileExtension = '.' + cipherFile.name.split('.').pop()?.toLowerCase()
-
-  if (
-    !allowedTypes.includes(fileExtension) ||
-    (!allowedMimeTypes.includes(cipherFile.type) && cipherFile.type !== '')
-  ) {
-    console.error('Invalid file type. Only .txt, .json, and .cipher files are allowed.')
-    alert('Invalid file type. Please select a .txt, .json, or .cipher file.')
-    return
-  }
-
-  // Read and process file content
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    const content = e.target?.result as string
-    console.log('Cipher graph content:', content)
-    try {
-      const graphData: { nodes: Node[]; edges: Edge[] } = JSON.parse(content)
-      // Validate the structure
-      if (
-        !graphData.nodes ||
-        !Array.isArray(graphData.nodes) ||
-        !graphData.edges ||
-        !Array.isArray(graphData.edges)
-      ) {
-        throw new Error('Invalid graph structure')
-      }
-      /* Process cipher graph content here:
-       * 1. Update node objects with functions and component
-       *    - encryptAlgorithm
-       *    - decryptAlgorithm
-       *    - cipherKeyComponent
-       * 2. Update edge objects
-       *    - animated
-       *    - updatable
-       *    - arrow markerEnd
-       * 3. Splice in to nodes and edges bindings
-       */
-      const enhancedNodes = graphData.nodes.map((node) => {
-        const cipherData = cipherLookup.get(node.data.type)
-
-        if (!cipherData) {
-          console.warn(`Unknown cipher type: ${node.data.type}`)
-          return node // Return original node if cipher type not found
-        }
-
-        return {
-          ...node,
-          data: {
-            ...node.data,
-            encryptAlgorithm: cipherData.encryptAlgorithm,
-            decryptAlgorithm: cipherData.decryptAlgorithm,
-            crackAlgorithm: cipherData.crackAlgorithm,
-            cipherKeyComponent: cipherData.cipherKeyComponent,
-            category: cipherData.category,
-            placement: cipherData.placement,
-          },
-        }
-      })
-      console.debug('Enhanced nodes from cipher file data', enhancedNodes)
-
-      const enhancedEdges = graphData.edges.map((edge) => {
-        return {
-          ...edge,
-          updatable: true,
-          animated: true,
-          markerEnd: MarkerType.Arrow,
-        }
-      })
-      console.debug('Enhanced edges from cipher file data', enhancedEdges)
-
-      const topologyError = validateSteganographyTopology(enhancedNodes, enhancedEdges)
-      if (topologyError) {
-        rejectBuilderAction(topologyError)
-        return
-      }
-
-      nodes.value = [...enhancedNodes]
-      edges.value = [...enhancedEdges]
-      setTimeout(async () => {
-        await nextTick()
-        fitView()
-      }, 100)
-    } catch (err) {
-      console.error('Error loading graph:', err)
-      // TODO: Show user-friendly error message
-      alert('Failed to load cipher graph. Please check the file format and try again.')
-    }
-  }
-  reader.onerror = () => {
-    console.error('Error reading file')
-    // TODO: Show user-friendly error message
-    alert('Failed to read the selected file. Please try again.')
-  }
-  reader.readAsText(cipherFile)
+function save(name: string) {
+  const url = URL.createObjectURL(new Blob([serialize(graph.value)], { type: 'application/json' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = name + '.json'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-
-const isDragging = ref(false)
-
-const handleDropGraph = (e: DragEvent) => {
-  console.debug('Handling file drop', e.dataTransfer?.files)
-  isDragging.value = false
-  const file = e.dataTransfer?.files[0]
-  if (file) {
-    console.debug('Received file for cipher', file)
-    handleLoadGraph(file)
+async function load(source?: File) {
+  if (!source) return
+  try {
+    if (!/\.(txt|json|cipher)$/i.test(source.name))
+      throw Error('Use a .txt, .json or .cipher file.')
+    replace(deserialize(await source.text()))
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Could not read the graph.'
   }
+  if (file.value) file.value.value = ''
 }
-
-const handleSelectGraph = (e: Event) => {
-  console.debug('Handling "load-graph" event')
-  const target = e.target as HTMLInputElement
-  const file = target.files?.[0]
-  if (file) {
-    console.debug('Received file for cipher', file)
-    handleLoadGraph(file)
-  }
+watch(message, reset)
+function inputMode(editing: boolean) {
+  if (session) session.mode = editing ? 'Insert' : 'Builder'
 }
-
-const cipherUpload = ref<HTMLElement | null>(null)
-
-const triggerCipherUpload = () => {
-  cipherUpload.value?.click()
-}
-
-/* */
-const inputText = ref('')
-const outputText = ref('')
-
-const clear = () => {
-  inputText.value = ''
-  outputText.value = ''
-}
-
-const getTraversedNodedata = () => {
-  const currentEdges = getEdges.value
-  const currentNodes = getNodes.value
-  console.debug('Current edges', currentEdges)
-  console.debug('Current nodes', currentNodes)
-
-  const topologyError = validateSteganographyTopology(currentNodes, currentEdges)
-  if (topologyError) {
-    rejectBuilderAction(topologyError)
-    return
-  }
-
-  const graph = new GraphAnalyzer(currentEdges)
-  console.log('Found root nodes', graph.getRootNodes())
-
-  if (graph.getRootNodes().length > 1) {
-    console.warn('More than 1 root node found')
-    return
-  }
-  if (graph.getRootNodes().length < 1) {
-    console.warn('No root node found')
-    return
-  }
-
-  const traversal = graph.getConnectedNodes()
-  console.debug('Encryption traversal', traversal)
-
-  const traversedNodeData = traversal.map((id) => currentNodes.find((node) => node.id === id)?.data)
-  console.debug('Traversed node data', traversedNodeData)
-
-  return traversedNodeData
-}
-
-const encrypt = () => {
-  console.debug('Encrypting message')
-
-  const encryptionData = getTraversedNodedata()
-
-  if (encryptionData) {
-    outputText.value = encryptionData.reduce(
-      (acc, curr) => curr.encryptAlgorithm(curr.cipherKey)(acc),
-      inputText.value,
-    )
-  }
-}
-
-const decrypt = () => {
-  console.debug('Decrypting message')
-
-  const decryptionData = getTraversedNodedata()
-
-  if (decryptionData) {
-    outputText.value = decryptionData.reduceRight(
-      (acc, curr) => curr.decryptAlgorithm(curr.cipherKey)(acc),
-      inputText.value,
-    )
-  }
+if (session) {
+  session.run = run
+  session.mode = 'Builder'
+  session.hints = 'a Add   j/k Move   ↵ Edit   dd Delete   u Undo   n/p Step'
+  if (session.draft.graph) attempt(() => replace(deserialize(session.draft.graph!), false))
+  watch(
+    [message, () => serialize(graph.value)],
+    ([encrypt, graph]) => (session.draft = { encrypt, graph }),
+    { immediate: true },
+  )
 }
 </script>
-
 <template>
-  <div class="builder-container">
-    <div
-      @dragover.prevent="isDragging = true"
-      @dragleave="isDragging = false"
-      :class="['drop-zone', { 'drag-active': isDragging }]"
-      @drop.prevent="handleDropGraph"
-    >
-      <VueFlow
-        v-if="isReady"
-        class="dark basic-flow"
-        :nodes="nodes"
-        :edges="edges"
-        :connection-radius="53"
-        :edge-updater-radius="23"
-        fit-view-on-init
-      >
-        <Background />
-        <Controls position="top-left"></Controls>
-
-        <!-- Floating Add Node Button -->
-        <button aria-label="Add node" class="add-node-button" @click="openAddNodeModal">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              d="M12 5V19M5 12H19"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+  <main
+    ref="root"
+    data-autofocus
+    tabindex="-1"
+    @keydown="keyboard"
+    @dragover.prevent
+    @drop.prevent="load($event.dataTransfer?.files[0])"
+  >
+    <div class="controls">
+      <h1>Chain Builder</h1>
+      <button class="tool" @click="adding = true">+ Add node</button>
+      <button class="tool" :disabled="!past.length" @click="undo()">Undo</button>
+      <button class="tool" :disabled="!future.length" @click="undo(true)">Redo</button>
+      <button class="tool" @click="saving = true">Save</button>
+      <button class="tool" @click="file?.click()">Load</button>
+      <button class="tool" :aria-pressed="showGraph" @click="showGraph = !showGraph">Graph</button>
+      <input
+        type="file"
+        hidden
+        ref="file"
+        accept=".txt,.json,.cipher"
+        @change="load(file?.files?.[0])"
+      />
+    </div>
+    <div class="pipeline" :class="{ compact: !showGraph }">
+      <div class="pane chain">
+        <strong>{{
+          steps.length && direction === 'decrypt' ? 'Output ↑ Input' : 'Input ↓ Output'
+        }}</strong>
+        <button
+          v-for="(node, i) in chain"
+          :key="node.id"
+          class="tool"
+          :aria-pressed="current === node"
+          @keydown.enter.prevent.stop="edit(node)"
+          @click="selected = node.id"
+          @dblclick="edit(node)"
+        >
+          <kbd>{{ i + 1 }}</kbd> {{ node.label }}
         </button>
-
-        <!-- Save/Load Controls -->
-        <div class="save-load-controls">
-          <button class="control-btn save-btn" @click="showSaveModal = true" title="Save Cipher">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"
-                stroke="currentColor"
-                stroke-width="2"
-              />
-              <polyline points="17,21 17,13 7,13 7,21" stroke="currentColor" stroke-width="2" />
-              <polyline points="7,3 7,8 15,8" stroke="currentColor" stroke-width="2" />
-            </svg>
-          </button>
-
-          <button class="control-btn load-btn" title="Load Cipher" @click="triggerCipherUpload">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                stroke="currentColor"
-                stroke-width="2"
-              />
-              <polyline points="14,2 14,8 20,8" stroke="currentColor" stroke-width="2" />
-              <line x1="16" y1="13" x2="8" y2="13" stroke="currentColor" stroke-width="2" />
-              <line x1="16" y1="17" x2="8" y2="17" stroke="currentColor" stroke-width="2" />
-              <polyline points="10,9 9,9 8,9" stroke="currentColor" stroke-width="2" />
-            </svg>
-          </button>
+      </div>
+      <div class="canvas" v-show="showGraph">
+        <VueFlow
+          v-model:nodes="graph.nodes"
+          v-model:edges="graph.edges"
+          :delete-key-code="null"
+          fit-view-on-init
+          @node-click="selected = $event.node.id"
+          @node-double-click="edit($event.node)"
+          @node-drag-start="remember"
+          @nodes-initialized="fitView({ padding: 0.25 })"
+          @connect="connect"
+          @edge-update="connect($event.connection, $event.edge)"
+          @edge-double-click="disconnect($event.edge)"
+        >
+          <Background /><Controls position="bottom-left" />
+          <template #node-default="{ id, label }"
+            ><Handle type="target" :position="Position.Left" /><span
+              class="node"
+              :class="{ lit: current?.id === id }"
+              >{{ label }}</span
+            ><Handle type="source" :position="Position.Right"
+          /></template>
+        </VueFlow>
+      </div>
+    </div>
+    <div class="controls" v-if="current">
+      <span>{{ current.label }}</span>
+      <button class="tool" @click="edit(current)">Edit key</button>
+      <button class="tool" :disabled="index <= 0" @click="reorder(-1)">↑ Earlier</button>
+      <button class="tool" :disabled="index >= chain.length - 1" @click="reorder(1)">
+        ↓ Later
+      </button>
+      <button class="tool danger" @click="remove">Delete node</button>
+    </div>
+    <p role="alert" v-if="error || structureError">{{ error || structureError }}</p>
+    <div class="readout">
+      <div class="pane">
+        <label
+          ><span class="control-label">Input</span
+          ><textarea
+            ref="input"
+            @focus="inputMode(true)"
+            @blur="inputMode(false)"
+            class="cipher-textarea"
+            v-model="message"
+            placeholder="Enter a message…"
+          ></textarea>
+        </label>
+        <div class="button-group">
+          <button class="cipher-button primary" @click="run('encrypt')">Encrypt</button>
+          <button class="cipher-button" @click="run('decrypt')">Decrypt</button>
+          <button class="tool" @click="run('clear')">Clear</button>
         </div>
-      </VueFlow>
+      </div>
+      <div class="pane">
+        <CipherOutput
+          :label="
+            step
+              ? (direction === 'encrypt' ? '→ Encrypt' : '← Decrypt') +
+                ' · ' +
+                (steps.indexOf(step) + 1) +
+                '/' +
+                steps.length +
+                ' · ' +
+                step.label
+              : 'Output'
+          "
+          :text="step?.text ?? ''"
+        />
+        <div class="controls" v-if="steps.length">
+          <button class="tool" @click="advance(-1)">p Previous</button
+          ><button class="tool" @click="advance(1)">n Next</button>
+          <button class="tool" @click="selected = steps[steps.length - 1].id">Final output</button>
+        </div>
+      </div>
     </div>
-
-    <div class="cipher-practice">
-      <h2 class="section-title">Encrypt/Decrypt Messages</h2>
-      <div class="control-group">
-        <slot name="cipherKey"></slot>
-      </div>
-
-      <div class="control-group">
-        <label class="control-label">Input Text:</label>
-        <textarea
-          class="cipher-textarea"
-          v-model="inputText"
-          placeholder="Enter text to encrypt/decrypt..."
-        ></textarea>
-      </div>
-
-      <div class="button-group">
-        <button class="cipher-button" @click="encrypt">Encrypt</button>
-        <button class="cipher-button" @click="decrypt">Decrypt</button>
-        <button class="cipher-button" @click="clear">Clear</button>
-      </div>
-
-      <CipherOutput label="Output" :text="outputText" />
-    </div>
-
-    <AddNodeModal :isOpen="showAddNodeModal" @close="closeAddNodeModal" @add-node="handleAddNode" />
-
+    <AddNodeModal :is-open="adding" @close="adding = false" @add-node="add" />
     <EditNodeModal
-      v-if="selectedNode"
-      :isOpen="showNodeModal"
-      :node="selectedNode"
-      @close="closeNodeModal"
-      @update-node="handleUpdateNode"
+      v-if="editing"
+      :is-open="true"
+      :node="editing"
+      @close="editing = undefined"
+      @update-node="update"
     />
-
-    <SaveGraphModal
-      :isOpen="showSaveModal"
-      @close="showSaveModal = false"
-      @save-graph="handleSaveGraph"
-    />
-
-    <!-- Hidden file input -->
-    <input
-      ref="cipherUpload"
-      style="display: none"
-      type="file"
-      accept=".txt,.json,.cipher"
-      @change="handleSelectGraph"
-    />
-  </div>
+    <SaveGraphModal :is-open="saving" @close="saving = false" @save-graph="save" />
+  </main>
 </template>
-
 <style>
 @import '@vue-flow/core/dist/style.css';
 @import '@vue-flow/core/dist/theme-default.css';
 @import '@vue-flow/controls/dist/style.css';
-
-.basic-flow.dark {
-  background: var(--cryptotron-darker-bg);
-  color: var(--cryptotron-text-primary);
-}
-
-/* nodes */
-.basic-flow.dark .vue-flow__node {
-  background: var(--cryptotron-dark-bg);
-  color: var(--cryptotron-text-primary);
-  box-sizing: border-box;
-}
-
-.basic-flow.dark .vue-flow__node.selected {
-  background: var(--cryptotron-card-bg);
-  border: 1px solid var(--cryptotron-border-glow);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-}
-
-/* edges */
-.basic-flow.dark .vue_flow__edge-textbg {
-  fill: #292524;
-}
-
-.basic-flow.dark .vue-flow__edge-text {
-  fill: #fffffb;
-}
-
-/* controls */
-.basic-flow.dark .vue-flow__controls {
-  border: none;
-  border-radius: 12px;
-}
-
-.basic-flow.dark .vue-flow__controls .vue-flow__controls-button {
-  border: 1px solid var(--cryptotron-border-glow);
-  background: #333;
-  fill: var(--cryptotron-text-secondary);
-}
-
-.basic-flow.dark .vue-flow__controls .vue-flow__controls-button:first-child {
-  border-top-right-radius: 12px;
-  border-top-left-radius: 12px;
-}
-
-.basic-flow.dark .vue-flow__controls .vue-flow__controls-button:last-child {
-  border-bottom-right-radius: 12px;
-  border-bottom-left-radius: 12px;
-}
-
-.basic-flow.dark .vue-flow__controls .vue-flow__controls-button:hover {
-  background: #4d4d4d;
-}
 </style>
-
 <style scoped>
-.builder-container {
-  height: 100%;
-  width: 100%;
+main {
+  outline: 0;
 }
-
-.drop-zone {
-  padding: 1rem;
-  border-radius: 12px;
-  text-align: center;
-  transition: all 0.3s;
+h1 {
+  font: 700 1.45rem var(--brand);
+  margin-right: auto;
 }
-
-.drag-active {
-  background-color: var(--cryptotron-neon-cyan);
-}
-
-.vue-flow {
-  height: 33vh;
-  border: 1px solid var(--cryptotron-border-glow);
-  border-radius: 12px;
-}
-
-/* Add Node Button */
-.add-node-button {
-  position: absolute;
-  bottom: 20px;
-  right: 20px;
-  width: 56px;
-  height: 56px;
-  background: linear-gradient(45deg, rgba(255, 0, 255, 0.2), rgba(255, 0, 255, 0.1));
-  border: 1px solid var(--cryptotron-neon-magenta);
-  border-radius: 50%;
-  box-shadow:
-    0 0 10px rgba(255, 0, 255, 0.3),
-    inset 0 1px 0 rgba(255, 0, 255, 0.2);
+.controls {
   display: flex;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  z-index: 100;
-  color: var(--cryptotron-neon-magenta);
-  text-shadow: 0 0 5px rgba(255, 0, 255, 0.5);
-  overflow: hidden;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin: 0.6rem 0;
 }
-
-.add-node-button:hover {
-  transform: scale(1.1);
-  background: linear-gradient(45deg, rgba(255, 0, 255, 0.3), rgba(255, 0, 255, 0.2));
-  box-shadow:
-    0 0 20px rgba(255, 0, 255, 0.6),
-    0 0 30px rgba(255, 0, 255, 0.4),
-    inset 0 1px 0 rgba(255, 0, 255, 0.3);
-  text-shadow: 0 0 10px rgba(255, 0, 255, 0.8);
+.pipeline {
+  display: grid;
+  grid-template-columns: minmax(230px, 26%) 1fr;
+  gap: 0.75rem;
 }
-
-.add-node-button:active {
-  transform: scale(0.95);
-}
-
-.add-node-button::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-  transition: left 0.5s;
-}
-
-.add-node-button:hover::before {
-  left: 100%;
-}
-
-/* Save/Load Controls */
-.save-load-controls {
-  position: absolute;
-  top: 20px;
-  right: 20px;
+.chain {
   display: flex;
-  gap: 8px;
-  z-index: 100;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 245px;
+  overflow: auto;
 }
-
-.control-btn {
-  width: 40px;
-  height: 40px;
-  border: none;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  color: white;
-}
-
-.save-btn {
-  background: linear-gradient(45deg, rgba(0, 255, 65, 0.2), rgba(0, 255, 65, 0.1));
-  border: 1px solid var(--cryptotron-neon-green);
-  box-shadow:
-    0 0 10px rgba(0, 255, 65, 0.3),
-    inset 0 1px 0 rgba(0, 255, 65, 0.2);
+.chain strong {
   color: var(--cryptotron-neon-green);
-  text-shadow: 0 0 5px rgba(0, 255, 65, 0.5);
-  transition: all 0.3s ease;
+  font-size: 0.85rem;
 }
-
-.save-btn:hover {
-  background: linear-gradient(45deg, rgba(0, 255, 65, 0.3), rgba(0, 255, 65, 0.2));
-  box-shadow:
-    0 0 20px rgba(0, 255, 65, 0.6),
-    0 0 30px rgba(0, 255, 65, 0.4),
-    inset 0 1px 0 rgba(0, 255, 65, 0.3);
-  transform: translateY(-2px);
-  text-shadow: 0 0 10px rgba(0, 255, 65, 0.8);
+.chain button {
+  text-align: left;
+  overflow-wrap: anywhere;
 }
-
-.load-btn {
-  background: linear-gradient(45deg, rgba(0, 255, 255, 0.2), rgba(0, 255, 255, 0.1));
-  border: 1px solid var(--cryptotron-neon-cyan);
-  box-shadow:
-    0 0 10px rgba(0, 255, 255, 0.3),
-    inset 0 1px 0 rgba(0, 255, 255, 0.2);
+.chain kbd {
+  margin-right: 0.6rem;
+  color: var(--cryptotron-neon-magenta);
+}
+.canvas {
+  height: 245px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--cryptotron-darker-bg);
+}
+.canvas :deep(.vue-flow__node-default) {
+  color: inherit;
+  border: 1px solid var(--line);
+  background: var(--cryptotron-card-bg);
+  padding: 0;
+}
+.node {
+  display: block;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.node.lit {
+  outline: 1px solid var(--cryptotron-neon-cyan);
+  box-shadow: 0 0 14px var(--line);
   color: var(--cryptotron-neon-cyan);
-  text-shadow: 0 0 5px rgba(0, 255, 255, 0.5);
-  transition: all 0.3s ease;
 }
-
-.load-btn:hover {
-  background: linear-gradient(45deg, rgba(0, 255, 255, 0.3), rgba(0, 255, 255, 0.2));
-  box-shadow:
-    0 0 20px rgba(0, 255, 255, 0.6),
-    0 0 30px rgba(0, 255, 255, 0.4),
-    inset 0 1px 0 rgba(0, 255, 255, 0.3);
-  transform: translateY(-2px);
-  text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+[role='alert'] {
+  color: var(--amber);
+  padding: 0.6rem 0;
 }
-
-.clear-btn {
-  background: linear-gradient(45deg, rgba(255, 0, 255, 0.15), rgba(0, 255, 255, 0.15));
-  border: 1px solid rgba(255, 0, 0, 0.8);
-  box-shadow:
-    0 0 10px rgba(255, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 0, 0, 0.2);
-  color: #ff4444;
-  text-shadow: 0 0 5px rgba(255, 0, 0, 0.5);
-  transition: all 0.3s ease;
+.compact {
+  grid-template-columns: 100%;
 }
-
-.clear-btn:hover {
-  background: linear-gradient(45deg, rgba(255, 0, 255, 0.25), rgba(0, 255, 255, 0.25));
-  box-shadow:
-    0 0 20px rgba(255, 0, 0, 0.6),
-    0 0 30px rgba(255, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 0, 0, 0.3);
-  transform: translateY(-2px);
-  text-shadow: 0 0 10px rgba(255, 0, 0, 0.8);
+@container (max-width:680px) {
+  .pipeline {
+    grid-template-columns: 100%;
+  }
+  .canvas {
+    height: 185px;
+  }
 }
 </style>

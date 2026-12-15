@@ -40,6 +40,9 @@ describe('workstation', () => {
     session.run('encrypt')
     await nextTick()
     expect(view.get('.terminal-text').text()).toBe('KHOOR')
+    expect(view.get('.visual').text()).toContain('H → K')
+    await view.get('.cipher-content').trigger('keydown', { key: 'n' })
+    expect(view.get('.visual').text()).toContain('E → H')
     view.unmount()
   })
   it('routes split and zoom commands and keeps command history in memory', async () => {
@@ -78,4 +81,26 @@ describe('workstation', () => {
     expect(move('g', 12, 13)).toBe(0)
     expect(library.find((item) => item.id === 'caesar')?.preview('HELLO')).toBe('URYYB')
   })
+})
+
+it.each([
+  ['affine', 'E → F', '(1 × 4 + 1) mod 26 = 5'],
+  ['vigenere', 'E → S', 'Key O'],
+  ['polybius', 'E → AE', 'Row A · column E'],
+  ['playfair', 'LX → SU', 'Rectangle'],
+  ['rail-fence', 'Rail 2 of 3', 'read row by row'],
+])('steps through the real %s transformation', async (id, pair, description) => {
+  const route = routes().find((item) => item.name === 'cryptotron-' + id)!
+  const { default: View } = await route.component()
+  const session = makeSession()
+  session.id = id
+  const view = mount(View, { global: { provide: { [sessionKey as symbol]: session } } })
+  await view.get('textarea').setValue('HELLO')
+  session.run('encrypt')
+  await nextTick()
+  await view.get('.cipher-content').trigger('keydown', { key: 'n' })
+  const visual = view.get('.visual').text()
+  expect(visual).toContain(pair)
+  expect(visual).toContain(description)
+  view.unmount()
 })

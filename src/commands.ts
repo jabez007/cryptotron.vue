@@ -70,6 +70,11 @@ export function useCommands(
         await open(id)
         if (action === 'split' && original !== id) workspace.split = original
         focusPane()
+      } else if (action === 'chain') {
+        const ids = arg.split('|').map(resolveId)
+        await open('builder')
+        await nextTick()
+        workspace.sessions.find((s) => s.id === 'builder')?.run('chain', ids.join('|'))
       } else if (action === 'builder') await open('builder')
       else if (action === 'crt') toggleCrt()
       else if (action === 'zoom') {

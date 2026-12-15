@@ -34,6 +34,7 @@ const suggestions = computed(() => {
     'clear',
     'yank',
     'set shift=13',
+    'chain caesar | rail-fence',
     'zoom',
     'crt',
     ...names.map((name) => 'open ' + name),
@@ -70,7 +71,7 @@ function handleKey(e: KeyboardEvent) {
       query.value = suggestions.value[selected.value]
     else if (e.key === 'Enter') {
       const raw = query.value.trim()
-      const typed = props.page === 'command' && /^set\s/.test(raw)
+      const typed = props.page === 'command' && /^(set|chain)\s/.test(raw)
       run(
         typed && !selected.value && !suggestions.value.includes(raw)
           ? raw
@@ -108,9 +109,10 @@ function handleKey(e: KeyboardEvent) {
         <p><kbd>1 / 2 / 3</kbd> Theory / encrypt / decrypt</p>
         <p><kbd>i</kbd> Input · <kbd>k</kbd> Key · <kbd>Esc</kbd> Exit mode</p>
         <p><kbd>e / d / c</kbd> Encrypt / decrypt / crack</p>
-        <p><kbd>y</kbd> Copy · <kbd>x</kbd> Clear</p>
+        <p><kbd>y</kbd> Copy · <kbd>x</kbd> Clear · <kbd>n / p</kbd> Step</p>
         <p><kbd>Space h / l</kbd> Switch windows · <kbd>Space z</kbd> Zoom</p>
-        <p><kbd>:split vigenere</kbd></p>
+        <p><kbd>Builder</kbd> a Add · Enter Edit · dd Delete · u Undo · Ctrl+r Redo</p>
+        <p><kbd>:split vigenere</kbd> · <kbd>:chain caesar | rail-fence</kbd></p>
         <p>Use Tab to complete a command and ↑ to recall it.</p>
       </div>
       <div v-else-if="page === 'sessions'">
