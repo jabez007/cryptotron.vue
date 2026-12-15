@@ -2,11 +2,12 @@
   <div class="control-group">
     <label class="control-label">{{ label }}:</label>
     <div class="output-container">
-      <div class="output-area">
+      <div class="output-area" role="status" :aria-busy="isTyping" aria-atomic="true">
         <span class="terminal-text">{{ displayText }}</span>
         <span v-if="text" class="cursor" :class="{ typing: isTyping }"></span>
       </div>
       <button
+        aria-label="Copy output"
         :disabled="!text"
         :class="[
           'copy-button',
@@ -55,20 +56,29 @@ function useTypewriter(speed: number = 50) {
       return
     }
 
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || newText.length > 60) {
+      displayText.value = newText
+      isTyping.value = false
+      return
+    }
+    const characters = Array.from(newText)
     isTyping.value = true
     displayText.value = ''
 
+    const start = performance.now()
+    const interval = Math.max(1, Math.min(speed, 300 / characters.length))
     let i = 0
     currentTimer = setInterval(() => {
-      displayText.value += newText[i]
-      i++
+      // A throttled timer should skip missed frames instead of extending the reveal.
+      i = Math.max(i + 1, Math.floor((performance.now() - start) / interval))
+      displayText.value = characters.slice(0, i).join('')
 
-      if (i >= newText.length) {
+      if (i >= characters.length) {
         clearInterval(currentTimer!)
         currentTimer = null
         isTyping.value = false
       }
-    }, speed)
+    }, interval)
   }
 
   const clearText = () => {

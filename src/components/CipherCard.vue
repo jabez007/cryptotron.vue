@@ -3,6 +3,8 @@
     ref="root"
     class="cipher-content"
     tabindex="-1"
+    @focusin="syncMode($event.target)"
+    @focusout="syncMode($event.relatedTarget)"
     :data-vim-mode="isKeyMode ? 'key' : isInsertMode ? 'insert' : 'normal'"
   >
     <h1 class="page-title">{{ title }}</h1>
@@ -47,7 +49,13 @@
       </div>
 
       <div class="tab-content">
-        <div ref="theoryPanel" class="tab-panel">
+        <div
+          ref="theoryPanel"
+          class="tab-panel"
+          :class="{ active: cipherActiveTab === 'theory' }"
+          :inert="cipherActiveTab !== 'theory' || undefined"
+          v-show="cipherActiveTab === 'theory'"
+        >
           <ScanLine />
           <div class="cipher-theory cyber-panel animated-border">
             <h2 class="section-title">Theory & History</h2>
@@ -57,7 +65,13 @@
           </div>
         </div>
 
-        <div ref="encryptPanel" class="tab-panel">
+        <div
+          ref="encryptPanel"
+          class="tab-panel"
+          :class="{ active: cipherActiveTab === 'encrypt' }"
+          :inert="cipherActiveTab !== 'encrypt' || undefined"
+          v-show="cipherActiveTab === 'encrypt'"
+        >
           <div class="cipher-practice cyber-panel animated-border">
             <h2 class="section-title">Encrypt Messages</h2>
             <div class="control-group">
@@ -90,7 +104,13 @@
           </div>
         </div>
 
-        <div ref="decryptPanel" class="tab-panel">
+        <div
+          ref="decryptPanel"
+          class="tab-panel"
+          :class="{ active: cipherActiveTab === 'decrypt' }"
+          :inert="cipherActiveTab !== 'decrypt' || undefined"
+          v-show="cipherActiveTab === 'decrypt'"
+        >
           <div class="cipher-practice cyber-panel animated-border">
             <h2 class="section-title">Decrypt Messages</h2>
             <div v-if="props.showCipherKeyOnDecrypt" class="control-group">
@@ -233,42 +253,17 @@ const getPanel = (tabId: string) => {
   return null
 }
 
-let switchTabTimer: ReturnType<typeof setTimeout> | null = null
+const switchTab = (tab: string) => {
+  cipherActiveTab.value = tab
+}
 
-const switchTab = (newTabId: string) => {
-  if (cipherActiveTab.value === newTabId) return
-
-  const oldTabId = cipherActiveTab.value
-  const oldPanel = getPanel(oldTabId)
-  const newPanel = getPanel(newTabId)
-
-  cipherActiveTab.value = newTabId
-
-  // Clear any existing timer
-  if (switchTabTimer) clearTimeout(switchTabTimer)
-
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-  if (prefersReducedMotion) {
-    const panels = [theoryPanel.value, encryptPanel.value, decryptPanel.value]
-    panels.forEach((p) => p?.classList.remove('active', 'leaving'))
-    newPanel?.classList.add('active')
-    return
-  }
-
-  // Add leaving class to current tab
-  oldPanel?.classList.add('leaving')
-
-  // After exit animation, switch to new tab
-  switchTabTimer = setTimeout(async () => {
-    await nextTick()
-    const panels = [theoryPanel.value, encryptPanel.value, decryptPanel.value]
-    panels.forEach((panel) => {
-      panel?.classList.remove('active', 'leaving')
-    })
-    newPanel?.classList.add('active')
-    switchTabTimer = null
-  }, 600) // Match exit animation duration
+const syncMode = (target: EventTarget | null) => {
+  isInsertMode.value =
+    target instanceof HTMLElement &&
+    !!root.value?.contains(target) &&
+    target.matches('input,textarea,select,[contenteditable=true]')
+  isKeyMode.value =
+    isInsertMode.value && target !== encryptInputField.value && target !== decryptInputField.value
 }
 
 const isInsertMode = ref(false)
@@ -284,7 +279,6 @@ const handleKeydown = (e: KeyboardEvent) => {
   const target = e.target
   const isInput =
     ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable
-  const isKeyInput = target.classList.contains('cipher-input')
 
   // Prevent collision with global navigation menu
   const isMenuOpen = document.querySelector('.nav-overlay.active') !== null
@@ -306,8 +300,6 @@ const handleKeydown = (e: KeyboardEvent) => {
 
   // If typing in an input, update modes
   if (isInput) {
-    isInsertMode.value = true
-    isKeyMode.value = isKeyInput
     return
   }
 
@@ -379,7 +371,6 @@ const handleKeydown = (e: KeyboardEvent) => {
 }
 
 onMounted(() => {
-  getPanel(cipherActiveTab.value)?.classList.add('active')
   root.value?.addEventListener('keydown', handleKeydown)
 
   // Focus the card automatically so keyboard shortcuts work immediately
@@ -390,7 +381,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   root.value?.removeEventListener('keydown', handleKeydown)
-  if (switchTabTimer) clearTimeout(switchTabTimer)
+
   if (crackTimer) clearTimeout(crackTimer)
 })
 
@@ -423,17 +414,21 @@ const decryptOutput = ref('')
 const decryptError = ref('')
 
 watch(encryptInput, (value) => {
+  encryptOutput.value = ''
   encryptError.value = ''
   props.onEncryptInputChange?.(value)
 })
 
 watch(decryptInput, () => {
+  decryptOutput.value = ''
   decryptError.value = ''
 })
 
 watch(
   () => props.cipherKey,
   () => {
+    encryptOutput.value = ''
+    decryptOutput.value = ''
     encryptError.value = ''
     decryptError.value = ''
   },
@@ -514,7 +509,9 @@ const crack = async () => {
           // Emit updated key instead of mutating prop
           emit('update:cipherKey', result.key)
           // Update decrypt output with the recovered plaintext
-          decryptOutput.value = result.plaintext
+          nextTick(() => {
+            decryptOutput.value = result.plaintext
+          })
         } else {
           decryptError.value = 'invalid key recovered'
         }

@@ -215,4 +215,15 @@ onUnmounted(() => {
   color: var(--text-secondary);
   line-height: 1.6;
 }
+@media (max-width: 680px) {
+  .cipher-grid {
+    width: 100%;
+    margin-top: 0;
+  }
+  .cipher-card {
+    flex: 1 1 100%;
+    margin: 0.5rem 0;
+    padding: 1rem;
+  }
+}
 </style>

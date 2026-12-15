@@ -34,6 +34,16 @@ const acrosticMode = computed<AcrosticMode>({
 
 const coverLines = computed(() => coverText.value.split('\n').filter((l) => l.length > 0))
 
+function setMessage(value: string) {
+  secretMessage.value = value
+  coverText.value = ''
+}
+
+function clearMessage() {
+  secretMessage.value = ''
+  acrosticKey.value = defaultAcrosticKey()
+}
+
 const handleGenerateAcrostic = () => {
   if (!secretMessage.value) {
     coverText.value = ''
@@ -115,9 +125,10 @@ const handleAcrosticNormalModeKey = (key: string, activeTab: string) => {
     title="Acrostics & Telestics"
     :encrypt-algorithm="() => acrosticEncrypt"
     :decrypt-algorithm="() => acrosticDecrypt"
+    :encrypt-output-override="() => coverText"
     :normal-mode-key-handler="handleAcrosticNormalModeKey"
-    :on-encrypt-input-change="(val: string) => { secretMessage = val; coverText = ''; }"
-    :on-encrypt-clear="() => { secretMessage = ''; acrosticKey = defaultAcrosticKey(); }"
+    :on-encrypt-input-change="setMessage"
+    :on-encrypt-clear="clearMessage"
     v-model:cipher-key="acrosticKey"
   >
     <template #theory>

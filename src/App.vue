@@ -36,7 +36,7 @@
 
     <!-- Navigation Overlay -->
     <div :class="['nav-overlay-bg', { active: menuOpen }]" @click="closeMenu"></div>
-    <nav :class="['nav-overlay', { active: menuOpen }]">
+    <nav :inert="!menuOpen || undefined" :class="['nav-overlay', { active: menuOpen }]">
       <template v-for="(item, index) in menuItems" :key="'name' in item ? item.name : item.path">
         <div
           v-if="
@@ -74,7 +74,7 @@
       </template>
     </nav>
 
-    <div id="app-content">
+    <div id="app-content" :inert="menuOpen || undefined">
       <RouterView v-slot="{ Component, route }">
         <transition name="cyber-glitch" mode="out-in">
           <component :is="Component" :key="route.name" />
@@ -183,7 +183,7 @@ const closeMenu = () => {
 
 const handleGlobalKeydown = (e: KeyboardEvent) => {
   // Ignore if typing in an input, select or editable element
-  if (!(e.target instanceof HTMLElement)) return
+  if (!(e.target instanceof HTMLElement) || document.querySelector('dialog[open]')) return
   const target = e.target
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable) return
 
@@ -522,7 +522,7 @@ header {
   position: fixed;
   top: 50px;
   right: -100%;
-  width: 350px;
+  width: min(350px, 100vw);
   height: calc(100vh - 50px);
   background: linear-gradient(135deg, var(--cryptotron-darker-bg) 0%, rgba(15, 15, 25, 0.98) 100%);
   backdrop-filter: blur(20px);

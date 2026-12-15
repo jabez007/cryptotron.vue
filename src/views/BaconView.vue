@@ -2,7 +2,7 @@
 import CipherCard from '@/components/CipherCard.vue'
 import KeyBacon, { type BaconCipherKey } from '@/components/keys/KeyBacon.vue'
 import CipherOutput from '@/components/CipherOutput.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   baconDecoder,
   baconEncoder,
@@ -49,6 +49,16 @@ const handleGenerateCover = () => {
 
 const preview = ref<StyledChar[]>([])
 
+function setMessage(value: string) {
+  secretMessage.value = value
+  preview.value = []
+}
+
+function clearMessage() {
+  setMessage('')
+  baconCoverKey.value = defaultBaconKey()
+}
+
 const updatePreview = () => {
   try {
     preview.value = baconEncoder(secretMessage.value, coverText.value)
@@ -65,6 +75,14 @@ const updatePreview = () => {
     }))
   }
 }
+
+watch(
+  coverText,
+  () => {
+    preview.value = []
+  },
+  { flush: 'sync' },
+)
 
 const alphaLength = computed(() => [...coverText.value].filter((c) => /[A-Za-z]/.test(c)).length)
 const lengthError = computed(() =>
@@ -136,9 +154,10 @@ const baconDecrypt = (input: string) => {
     :encrypt-algorithm="() => baconEncrypt"
     :decrypt-algorithm="() => baconDecrypt"
     :encrypt-output-override="() => activeExport"
+    :show-cipher-key-on-decrypt="false"
     :normal-mode-key-handler="handleBaconNormalModeKey"
-    :on-encrypt-input-change="(val: string) => { secretMessage = val; preview = []; }"
-    :on-encrypt-clear="() => { secretMessage = ''; baconCoverKey = defaultBaconKey(); preview = []; }"
+    :on-encrypt-input-change="setMessage"
+    :on-encrypt-clear="clearMessage"
     :encrypt-feedback="lengthError"
     v-model:cipher-key="baconCoverKey"
   >

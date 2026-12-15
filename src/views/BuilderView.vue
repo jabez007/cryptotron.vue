@@ -40,10 +40,10 @@ const {
   onConnect,
   onEdgeDoubleClick,
   onEdgeUpdate,
-  onNodeClick,
+
   onNodeDoubleClick,
   removeEdges,
-  removeNodes,
+
   updateEdge,
   updateNodeData,
 } = useVueFlow()
@@ -144,50 +144,16 @@ const closeNodeModal = () => {
   selectedNode.value = null
 }
 
-const handleUpdateNode = () => {
+const handleUpdateNode = (node: Node) => {
   if (selectedNode.value) {
     updateNodeData(selectedNode.value.id, {
-      data: selectedNode.value.data,
+      cipherKey: node.data.cipherKey,
     })
     // closeNodeModal()
   }
 }
 
-let clickTimeout: ReturnType<typeof setTimeout> | null = null
-
-onNodeClick(({ event, node }) => {
-  console.debug('On Node Click', event, node)
-
-  // Clear any existing timeout
-  if (clickTimeout) {
-    clearTimeout(clickTimeout)
-    clickTimeout = null
-  }
-
-  // Only open modal for nodes with cipher data
-  if (node.data && (node.data.encryptAlgorithm || node.data.decryptAlgorithm)) {
-    clickTimeout = setTimeout(() => {
-      openNodeModal(node)
-      clickTimeout = null
-    }, 200) // 200ms delay to allow double-click detection
-  }
-})
-
-onNodeDoubleClick(({ event, node }) => {
-  console.debug('On Node Double-Click', event, node)
-
-  // Clear the single-click timeout since we have a double-click
-  if (clickTimeout) {
-    clearTimeout(clickTimeout)
-    clickTimeout = null
-  }
-
-  removeNodes(node)
-  setTimeout(async () => {
-    await nextTick()
-    fitView()
-  }, 100)
-})
+onNodeDoubleClick(({ node }) => openNodeModal(node))
 
 const validateNewEdge = (
   existingNodes: Node[],
@@ -541,7 +507,7 @@ const decrypt = () => {
         <Controls position="top-left"></Controls>
 
         <!-- Floating Add Node Button -->
-        <div class="add-node-button" @click="openAddNodeModal">
+        <button aria-label="Add node" class="add-node-button" @click="openAddNodeModal">
           <svg
             width="24"
             height="24"
@@ -557,7 +523,7 @@ const decrypt = () => {
               stroke-linejoin="round"
             />
           </svg>
-        </div>
+        </button>
 
         <!-- Save/Load Controls -->
         <div class="save-load-controls">

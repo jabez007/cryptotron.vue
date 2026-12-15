@@ -30,6 +30,10 @@ CryptoTron is designed to be operated like a high-tech terminal. Use the followi
 *   `Arrow Up / Down`: Navigate list
 *   `Enter`: Select Page
 
+### Chain Builder
+
+Double-click a node to edit its key. Press `Esc` to dismiss a dialog.
+
 ### 🔒 Cipher Pages (Vim Mode)
 *   `Normal Mode` (Default):
     *   `i`: Enter **Insert Mode** (type message)
