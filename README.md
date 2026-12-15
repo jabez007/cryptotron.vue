@@ -19,7 +19,8 @@ CryptoTron is an interactive, cyberpunk-themed digital laboratory for exploring 
 ## Workstation controls
 
 The library lists every technique. Edit the sample input on a classical cipher to
-preview its output. Use **?** to see shortcuts in the app.
+preview its output. **Intercepts** offers three messages to solve with the cipher
+tools. Use **?** to see shortcuts in the app.
 
 | Keys | Action |
 | --- | --- |
@@ -73,10 +74,14 @@ the chain in reverse. A chain can end with one steganography node.
 - `:encrypt`, `:decrypt`, `:clear`, and `:yank` act on the active session.
 - `:split vigenere` shows Vigenère alongside the current session.
 - `:chain caesar | rail-fence` replaces the current graph. Undo restores it.
+- `:theme amber` changes the palette. Other themes are `cyber`, `phosphor`, `ice`, and `ghost`.
 - `:help` opens the shortcut guide.
 
 Each technique has one session. Switching windows keeps your work in memory.
-Reloading clears drafts.
+By default, reloading clears your drafts. **Restore open sessions** in
+`:sessions` saves inputs, keys, and chains in plain text in browser storage.
+Use only practice data. Turn off restoration to remove the saved drafts.
+Run the cipher again after reloading to regenerate the output.
 
 ---
 

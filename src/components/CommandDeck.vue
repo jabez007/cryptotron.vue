@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { destinations, matches } from '@/library'
-import { leader, type Deck } from '@/commands'
+import { leader, themes, type Deck } from '@/commands'
 import type { createWorkspace } from '@/workspace'
 import LabDialog from './LabDialog.vue'
 
@@ -14,6 +14,7 @@ const emit = defineEmits<{
   close: []
   execute: [line: string]
   discard: [id: string]
+  remember: [enabled: boolean]
 }>()
 const query = ref('')
 const selected = ref(0)
@@ -37,6 +38,7 @@ const suggestions = computed(() => {
     'chain caesar | rail-fence',
     'zoom',
     'crt',
+    ...themes.map((name) => 'theme ' + name),
     ...names.map((name) => 'open ' + name),
     ...names.map((name) => 'split ' + name),
   ]
@@ -116,6 +118,16 @@ function handleKey(e: KeyboardEvent) {
         <p>Use Tab to complete a command and ↑ to recall it.</p>
       </div>
       <div v-else-if="page === 'sessions'">
+        <label
+          ><input
+            type="checkbox"
+            :checked="workspace.remember"
+            @change="emit('remember', ($event.target as HTMLInputElement).checked)"
+          />Restore open sessions on this browser</label
+        >
+        <p>
+          Stores messages, keys and chains locally in plain text. Turn off to remove saved drafts.
+        </p>
         <div v-for="item in workspace.sessions" :key="item.id" class="session">
           <button class="tool" @click="emit('execute', 'open ' + item.id)">{{ item.label }}</button>
           <button v-if="item.id !== 'home'" class="tool danger" @click="emit('discard', item.id)">

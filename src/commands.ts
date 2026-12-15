@@ -15,6 +15,7 @@ export const leader: Record<string, string> = {
   h: 'previous',
   l: 'next',
 }
+export const themes = ['cyber', 'phosphor', 'amber', 'ice', 'ghost']
 
 export function resolveId(name: string) {
   const match = destinations.find((item) =>
@@ -76,7 +77,10 @@ export function useCommands(
         await nextTick()
         workspace.sessions.find((s) => s.id === 'builder')?.run('chain', ids.join('|'))
       } else if (action === 'builder') await open('builder')
-      else if (action === 'crt') toggleCrt()
+      else if (action === 'theme') {
+        if (!themes.includes(arg)) throw Error('Choose ' + themes.join(', '))
+        workspace.theme = arg
+      } else if (action === 'crt') toggleCrt()
       else if (action === 'zoom') {
         if (!workspace.split) throw Error('Use :split caesar to open a second pane')
         workspace.zoom = !workspace.zoom
@@ -84,7 +88,8 @@ export function useCommands(
       else if (action === 'help' || action === 'sessions' || action === 'search') show(action)
       else if (['set', 'encrypt', 'decrypt', 'crack', 'clear', 'yank'].includes(action)) {
         const session = workspace.sessions.find((s) => s.id === original)
-        if (!session || ['home', 'about'].includes(original)) throw Error('Open a cipher first')
+        if (!session || ['home', 'about', 'intercepts'].includes(original))
+          throw Error('Open a cipher first')
         session.run(action, arg)
         focusPane()
       } else throw Error('Unknown command. Press ? for help.')

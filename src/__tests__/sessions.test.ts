@@ -4,7 +4,8 @@ import { markRaw, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
 import Caesar from '@/views/CaesarView.vue'
-import { createWorkspace, sessionKey, type Session } from '@/workspace'
+import Intercepts from '@/views/InterceptView.vue'
+import { createWorkspace, readDrafts, saveDrafts, sessionKey, type Session } from '@/workspace'
 import { library, matches, movement } from '@/library'
 import { resolveId, useCommands } from '@/commands'
 import routes from '@/router/routes'
@@ -45,7 +46,21 @@ describe('workstation', () => {
     expect(view.get('.visual').text()).toContain('E → H')
     view.unmount()
   })
-  it('routes split and zoom commands and keeps command history in memory', async () => {
+  it('persists only opted-in drafts and removes them on opt-out', () => {
+    const workspace = createWorkspace()
+    const session = makeSession()
+    session.draft = { encrypt: 'HELLO', tab: 'encrypt', key: { shift: 3 } }
+    workspace.sessions.push(session)
+    saveDrafts(workspace)
+    expect(readDrafts()).toBeNull()
+    workspace.remember = true
+    saveDrafts(workspace)
+    expect(readDrafts()).toEqual({ caesar: session.draft })
+    workspace.remember = false
+    saveDrafts(workspace)
+    expect(readDrafts()).toBeNull()
+  })
+  it('routes split, zoom and theme commands and keeps command history in memory', async () => {
     const workspace = createWorkspace()
     workspace.active = 'caesar'
     const commands = useCommands(workspace, async (id) => (workspace.active = id), vi.fn(), vi.fn())
@@ -56,6 +71,8 @@ describe('workstation', () => {
     expect(commands.history.value).toEqual(['split vigenere'])
     await commands.execute('zoom')
     expect(workspace.zoom).toBe(true)
+    await commands.execute('theme amber')
+    expect(workspace.theme).toBe('amber')
   })
   it('restores an open cipher and its state through the router', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: routes() })
@@ -80,6 +97,20 @@ describe('workstation', () => {
     expect(move('g', 12, 13)).toBe(12)
     expect(move('g', 12, 13)).toBe(0)
     expect(library.find((item) => item.id === 'caesar')?.preview('HELLO')).toBe('URYYB')
+  })
+  it('checks the recovered message for each transmission', async () => {
+    const view = mount(Intercepts)
+    for (const [i, answer] of [
+      'the eagle has landed',
+      'meet at the north gate',
+      'signal lost at midnight',
+    ].entries()) {
+      await view.findAll('.button-group button')[i].trigger('click')
+      await view.get('input').setValue(answer)
+      await view.get('form').trigger('submit')
+      expect(view.text()).toContain('Transmission recovered.')
+    }
+    view.unmount()
   })
 })
 

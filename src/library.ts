@@ -126,6 +126,7 @@ export const library = [
 export const destinations = [
   { name: 'cryptotron-home', label: 'Home', category: '' },
   { name: 'cryptotron-builder', label: 'Chain Builder', category: '' },
+  { name: 'cryptotron-intercepts', label: 'Intercepts', category: '' },
   { name: 'cryptotron-about', label: 'About', category: '' },
   ...library,
 ]

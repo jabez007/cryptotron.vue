@@ -1,7 +1,7 @@
 <template>
-  <div class="cryptotron-app">
-    <div v-if="isCrtEnabled" class="crt-overlay"></div>
-    <div v-if="isCrtEnabled" class="scanlines"></div>
+  <div class="cryptotron-app" :data-theme="workspace.theme">
+    <div v-if="isCrtEnabled && workspace.theme !== 'ghost'" class="crt-overlay"></div>
+    <div v-if="isCrtEnabled && workspace.theme !== 'ghost'" class="scanlines"></div>
     <header>
       <button
         class="logo"
@@ -26,6 +26,7 @@
         <button class="tool" aria-label="Keyboard help" @click="show('help')">?</button>
         <button
           class="crt-toggle-btn"
+          :disabled="workspace.theme === 'ghost'"
           @click="toggleCrt"
           :title="
             isCrtEnabled ? 'Disable CRT Effects (Clean Mode)' : 'Enable CRT Effects (Cyber Mode)'
@@ -127,6 +128,7 @@
       @close="closeDeck"
       @execute="execute"
       @discard="discard"
+      @remember="workspace.remember = $event"
     />
   </div>
 </template>
@@ -137,16 +139,42 @@ import IconDocumentation from '@/components/icons/IconDocumentation.vue'
 import CyberIcon from '@/components/icons/CyberIcon.vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { computed, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
-import { createWorkspace, workspaceKey } from '@/workspace'
+import { createWorkspace, readDrafts, saveDrafts, workspaceKey } from '@/workspace'
 import { destinations, movement } from '@/library'
 import SessionPane from './components/SessionPane.vue'
 import CommandDeck from './components/CommandDeck.vue'
-import { useCommands } from './commands'
+import { themes, useCommands } from './commands'
 
 const router = useRouter()
 const route = useRoute()
 const workspace = createWorkspace()
 provide(workspaceKey, workspace)
+const savedTheme = localStorage.getItem('cryptotron.theme')
+if (savedTheme && themes.includes(savedTheme)) workspace.theme = savedTheme
+watch(
+  () => workspace.theme,
+  (name) => localStorage.setItem('cryptotron.theme', name),
+)
+const drafts = readDrafts()
+workspace.remember = !!drafts
+for (const [id, draft] of Object.entries(drafts ?? {})) {
+  const entry = destinations.find((item) => item.name === 'cryptotron-' + id)
+  if (entry && id !== 'home')
+    workspace.sessions.push({
+      id,
+      label: entry.label,
+      view: null,
+      draft,
+      mode: 'Normal',
+      hints: '? Help',
+      run: () => {},
+    })
+}
+watch(
+  () => (workspace.remember ? workspace.sessions.map((item) => [item.id, item.draft]) : null),
+  () => saveDrafts(workspace),
+  { deep: true },
+)
 const active = computed(() => workspace.sessions.find((item) => item.id === workspace.active))
 const windows = computed(() => workspace.sessions.filter((item) => item.id !== 'home'))
 const isCrtEnabled = ref(localStorage.getItem('crt-enabled') !== 'false')

@@ -90,6 +90,9 @@ if (session) {
       <button class="tool" @click="router.push({ name: 'cryptotron-builder' })">
         <kbd>b</kbd> Chain Builder
       </button>
+      <button class="tool" @click="router.push({ name: 'cryptotron-intercepts' })">
+        Intercepts
+      </button>
     </div>
     <div v-if="recent?.length" class="recent">
       Sessions

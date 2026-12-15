@@ -29,5 +29,45 @@ export function createWorkspace() {
     split: '',
     zoom: false,
     notice: '',
+    theme: 'cyber',
+    remember: false,
   })
+}
+
+const storageKey = 'cryptotron.sessions.v1'
+export function readDrafts(): Record<string, Draft> | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null
+    for (const draft of Object.values(saved) as Draft[]) {
+      if (
+        !draft ||
+        typeof draft !== 'object' ||
+        [draft.encrypt, draft.decrypt, draft.graph].some(
+          (value) => value !== undefined && typeof value !== 'string',
+        )
+      )
+        return null
+      if (draft.tab && !['theory', 'encrypt', 'decrypt'].includes(draft.tab)) return null
+    }
+    return saved
+  } catch {
+    return null
+  }
+}
+
+export function saveDrafts(workspace: ReturnType<typeof createWorkspace>) {
+  try {
+    if (!workspace.remember) {
+      localStorage.removeItem(storageKey)
+      return
+    }
+    const drafts: Record<string, Draft> = {}
+    for (const session of workspace.sessions) {
+      if (session.id !== 'home') drafts[session.id] = session.draft
+    }
+    localStorage.setItem(storageKey, JSON.stringify(drafts))
+  } catch {
+    workspace.notice = 'Browser storage unavailable. Changes are in memory only.'
+  }
 }

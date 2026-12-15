@@ -116,6 +116,62 @@
 .cryptotron-app input[type='range'] {
   accent-color: var(--cryptotron-neon-cyan);
 }
+.cryptotron-app[data-theme='phosphor'] {
+  --cryptotron-neon-cyan: #72ff8c;
+  --cryptotron-neon-green: #c1ffc7;
+  --cryptotron-neon-magenta: #51cb71;
+  --cryptotron-text-primary: #b7ffbc;
+  --cryptotron-text-secondary: #a1daac;
+  --cryptotron-dark-bg: #040d08;
+  --cryptotron-darker-bg: #010804;
+  --cryptotron-card-bg: #07170d;
+}
+.cryptotron-app[data-theme='amber'] {
+  --cryptotron-neon-cyan: #ffb84a;
+  --cryptotron-neon-green: #ffe2a4;
+  --cryptotron-neon-magenta: #ff874a;
+  --cryptotron-text-primary: #ffe7b0;
+  --cryptotron-text-secondary: #e2c18d;
+  --cryptotron-dark-bg: #100b05;
+  --cryptotron-darker-bg: #0b0602;
+  --cryptotron-card-bg: #1d130a;
+}
+.cryptotron-app[data-theme='ice'] {
+  --cryptotron-neon-cyan: #90d8ff;
+  --cryptotron-neon-green: #ecfaff;
+  --cryptotron-neon-magenta: #a9aeff;
+  --cryptotron-text-primary: #eef6ff;
+  --cryptotron-text-secondary: #bfdafc;
+  --cryptotron-dark-bg: #09132a;
+  --cryptotron-darker-bg: #030e1d;
+  --cryptotron-card-bg: #111f36;
+}
+.cryptotron-app[data-theme='ghost'] {
+  --cryptotron-neon-cyan: #fff;
+  --cryptotron-neon-green: #fff;
+  --cryptotron-neon-magenta: #f2dbff;
+  --cryptotron-text-secondary: #ddd;
+  --cryptotron-text-primary: white;
+  --cryptotron-card-bg: #101010;
+  --cryptotron-dark-bg: black;
+  --cryptotron-darker-bg: black;
+  background-image: none;
+}
+.cryptotron-app[data-theme='ghost'] *,
+.cryptotron-app[data-theme='ghost'] *::before,
+.cryptotron-app[data-theme='ghost'] *::after {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.cryptotron-app:not([data-theme='cyber']) .cipher-button:not(.primary) {
+  background: var(--panel);
+}
+.cryptotron-app:not([data-theme='cyber']) .logo img {
+  filter: grayscale(1);
+}
+
 .cryptotron-app .pane:focus-visible {
   outline: 2px solid var(--cryptotron-neon-cyan);
   outline-offset: -2px;

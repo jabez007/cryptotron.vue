@@ -16,6 +16,11 @@ export default (parentRouteName?: string) => {
       path: `${rootPath}builder`,
       component: () => import('@/views/BuilderView.vue'),
     },
+    {
+      name: 'cryptotron-intercepts',
+      path: `${rootPath}intercepts`,
+      component: () => import('@/views/InterceptView.vue'),
+    },
     /***************************************************/
     {
       name: 'cryptotron-affine',
