@@ -1,6 +1,6 @@
 import { nextTick, ref } from 'vue'
-import { destinations, normalize } from './library'
-import type { createWorkspace } from './workspace'
+import { destinations, library, normalize } from './library'
+import { type createWorkspace, nextWindow, technique } from './workspace'
 
 export type Deck = 'help' | 'leader' | 'sessions' | 'command' | 'search'
 export const leader: Record<string, string> = {
@@ -56,6 +56,29 @@ export function useCommands(
     if (items.length > 1) open(items[(index + delta + items.length) % items.length])
     else notify('Open another session with /')
   }
+  function resolveWindow(value: string) {
+    return (
+      workspace.sessions.find((item) => item.label.toLowerCase() === value.toLowerCase())?.id ??
+      resolveId(value)
+    )
+  }
+  function rename(label: string) {
+    const current = workspace.sessions.find((item) => item.id === workspace.active)
+    if (!current || current.id === 'home') throw Error('Open a session to rename it')
+    if (!label || label.length > 40) throw Error('Use a name between 1 and 40 characters')
+    if (
+      workspace.sessions.some(
+        (item) => item !== current && item.label.toLowerCase() === label.toLowerCase(),
+      ) ||
+      destinations.some(
+        (item) =>
+          item.name !== 'cryptotron-' + current.id &&
+          [item.label, item.name.slice(11)].some((name) => normalize(name) === normalize(label)),
+      )
+    )
+      throw Error('Choose a unique session name')
+    current.label = label
+  }
   async function execute(line: string) {
     const text = line.trim().replace(/^:/, '')
     const [action, ...args] = text.split(/\s+/)
@@ -66,8 +89,16 @@ export function useCommands(
     closeDeck()
     await nextTick()
     try {
-      if (action === 'open' || action === 'split') {
-        const id = resolveId(arg)
+      if (action === 'rename') rename(arg.trim())
+      else if (action === 'open' || action === 'split' || action === 'new') {
+        let id =
+          action === 'new' ? (arg ? resolveId(arg) : technique(original)) : resolveWindow(arg)
+        if (action === 'new' || (action === 'split' && original === id)) {
+          const type = technique(id)
+          if (!library.some((item) => item.id === type))
+            throw Error('Choose a cipher for a new window')
+          id = nextWindow(workspace.sessions, type)
+        }
         await open(id)
         if (action === 'split' && original !== id) workspace.split = original
         focusPane()

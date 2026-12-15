@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   makeNode,
+  link,
+  validateEdge,
   trace,
   serialize,
   deserialize,
@@ -29,6 +31,17 @@ describe('chain debugger', () => {
     graph.edges.pop()
     expect(() => ordered(graph)).toThrow(/Connect Caesar/)
     expect(trace(sequence([graph.nodes[0]]), 'encrypt', 'ABC')[0].text).toBe('NOP')
+  })
+  it('identifies the detached node even with duplicate labels', () => {
+    const graph = example()
+    graph.edges.pop()
+    expect(() => ordered(graph)).toThrow(expect.objectContaining({ nodeIds: ['c'] }))
+  })
+  it('points to the existing edge when a second output is rejected', () => {
+    const graph = example()
+    expect(() => validateEdge(graph, link('a', 'c'))).toThrow(
+      expect.objectContaining({ nodeIds: ['a', 'b'], edgeId: graph.edges[0].id }),
+    )
   })
   it('prevents loops and misplaced steganography steps', () => {
     const graph = example()

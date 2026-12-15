@@ -1,10 +1,20 @@
 import { MarkerType, type Edge, type Node } from '@vue-flow/core'
 import { availableCiphers, cipherLookup } from './constants'
-import { validateSteganographyTopology, willCreateCycle } from './utils'
+import { isSteganographyType, validateSteganographyTopology, willCreateCycle } from './utils'
 
 export type Graph = { nodes: Node[]; edges: Edge[] }
 export type Direction = 'encrypt' | 'decrypt'
 export type Step = { id: string; label: string; text: string }
+
+export class ChainError extends Error {
+  constructor(
+    message: string,
+    readonly nodeIds: string[],
+    readonly edgeId?: string,
+  ) {
+    super(message)
+  }
+}
 
 export function makeNode(type: string, id: string, label = ''): Node {
   const cipher = availableCiphers.find((item) => item.type === type)
@@ -33,7 +43,11 @@ export function sequence(list: Node[]): Graph {
   const nodes = list.map((node, i) => ({ ...node, position: { x: i * 215, y: 0 } }))
   const edges = nodes.slice(1).map((node, i) => link(nodes[i].id, node.id))
   const error = validateSteganographyTopology(nodes, edges)
-  if (error) throw Error(error)
+  if (error)
+    throw new ChainError(
+      error,
+      nodes.filter((n) => isSteganographyType(n.data.type)).map((n) => n.id),
+    )
   return { nodes, edges }
 }
 
@@ -42,10 +56,20 @@ export function validateEdge(graph: Graph, edge: Edge) {
   const from = nodes.find((node) => node.id === edge.source)
   const to = nodes.find((node) => node.id === edge.target)
   if (!from || !to) throw Error('Missing node for connection ' + edge.source + ' → ' + edge.target)
-  if (edges.some((item) => item.source === edge.source))
-    throw Error(from.label + ' already has an output connection.')
-  if (edges.some((item) => item.target === edge.target))
-    throw Error(to.label + ' already has an input connection.')
+  const outgoing = edges.find((item) => item.source === edge.source)
+  const incoming = edges.find((item) => item.target === edge.target)
+  if (outgoing)
+    throw new ChainError(
+      from.label + ' already has an output connection.',
+      [from.id, outgoing.target],
+      outgoing.id,
+    )
+  if (incoming)
+    throw new ChainError(
+      to.label + ' already has an input connection.',
+      [incoming.source, to.id],
+      incoming.id,
+    )
   if (
     willCreateCycle(edges, {
       source: edge.source,
@@ -54,9 +78,9 @@ export function validateEdge(graph: Graph, edge: Edge) {
       targetHandle: null,
     })
   )
-    throw Error(from.label + ' → ' + to.label + ' would create a loop.')
+    throw new ChainError(from.label + ' → ' + to.label + ' would create a loop.', [from.id, to.id])
   const error = validateSteganographyTopology(nodes, [...edges, edge])
-  if (error) throw Error(from.label + ' → ' + to.label + ' · ' + error)
+  if (error) throw new ChainError(from.label + ' → ' + to.label + ' · ' + error, [from.id, to.id])
 }
 
 export function ordered({ nodes, edges }: Graph) {
@@ -75,7 +99,10 @@ export function ordered({ nodes, edges }: Graph) {
     id = next.get(id)
   }
   if (byId.size || edges.length !== nodes.length - 1)
-    throw Error('Connect ' + [...byId.values()].map((n) => n.label).join(', ') + ' into one chain.')
+    throw new ChainError(
+      'Connect ' + [...byId.values()].map((n) => n.label).join(', ') + ' into one chain.',
+      [...byId.keys()],
+    )
   return result
 }
 
@@ -89,11 +116,12 @@ export function trace(graph: Graph, direction: Direction, input: string) {
       text = transform(data.cipherKey)(text)
       return { id, label: String(label), text }
     } catch {
-      throw Error(
+      throw new ChainError(
         'Check the key and input for ' +
           label +
           '.' +
           (data.type === 'bacon' ? ' Use lowercase letters and enough cover text.' : ''),
+        [id],
       )
     }
   })

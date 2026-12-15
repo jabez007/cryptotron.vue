@@ -128,6 +128,7 @@
       @close="closeDeck"
       @execute="execute"
       @discard="discard"
+      @switch="switchWindow"
       @remember="workspace.remember = $event"
     />
   </div>
@@ -139,8 +140,15 @@ import IconDocumentation from '@/components/icons/IconDocumentation.vue'
 import CyberIcon from '@/components/icons/CyberIcon.vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { computed, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
-import { createWorkspace, readDrafts, saveDrafts, workspaceKey } from '@/workspace'
-import { destinations, movement } from '@/library'
+import {
+  createWorkspace,
+  readDrafts,
+  saveDrafts,
+  workspaceKey,
+  technique,
+  windowRoute,
+} from '@/workspace'
+import { destinations, library, movement } from '@/library'
 import SessionPane from './components/SessionPane.vue'
 import CommandDeck from './components/CommandDeck.vue'
 import { themes, useCommands } from './commands'
@@ -157,12 +165,13 @@ watch(
 )
 const drafts = readDrafts()
 workspace.remember = !!drafts
-for (const [id, draft] of Object.entries(drafts ?? {})) {
-  const entry = destinations.find((item) => item.name === 'cryptotron-' + id)
-  if (entry && id !== 'home')
+for (const [id, { label, lastUsed, ...draft }] of Object.entries(drafts ?? {})) {
+  const entry = destinations.find((item) => item.name === 'cryptotron-' + technique(id))
+  if (entry && technique(id) !== 'home' && /^[a-z-]+(~[1-9]\d*)?$/.test(id))
     workspace.sessions.push({
       id,
-      label: entry.label,
+      label: label || entry.label,
+      lastUsed,
       view: null,
       draft,
       mode: 'Normal',
@@ -171,7 +180,10 @@ for (const [id, draft] of Object.entries(drafts ?? {})) {
     })
 }
 watch(
-  () => (workspace.remember ? workspace.sessions.map((item) => [item.id, item.draft]) : null),
+  () =>
+    workspace.remember
+      ? workspace.sessions.map((item) => [item.id, item.label, item.lastUsed, item.draft])
+      : null,
   () => saveDrafts(workspace),
   { deep: true },
 )
@@ -220,24 +232,40 @@ watch([menuSelectedIndex, menuOpen], () => {
 })
 function open(id: string) {
   closeMenu()
-  return router.push({ name: 'cryptotron-' + id })
+  return router.push(windowRoute(id))
+}
+async function switchWindow(id: string) {
+  await open(id)
+  closeDeck()
+}
+function windowLabel(base: string) {
+  let label = base
+  let suffix = 2
+  while (workspace.sessions.some((item) => item.label.toLowerCase() === label.toLowerCase()))
+    label = base + ' (' + suffix++ + ')'
+  return label
 }
 function activate(id: string) {
   if (workspace.active !== id && id === workspace.split) open(id)
 }
 watch(
-  () => route.name,
-  (name) => {
+  [() => route.name, () => route.query.window],
+  ([name, number]) => {
     const entry = destinations.find((item) => item.name === name)
     const view = route.matched[route.matched.length - 1]?.components?.default
     if (!entry || !view) return
-    const id = entry.name.slice('cryptotron-'.length)
+    const type = entry.name.slice('cryptotron-'.length)
+    const extra =
+      typeof number === 'string' &&
+      /^[1-9]\d{0,7}$/.test(number) &&
+      library.some((item) => item.id === type)
+    const id = extra ? type + '~' + number : type
     const existing = workspace.sessions.find((item) => item.id === id)
     if (existing) existing.view = markRaw(view)
     else {
       workspace.sessions.push({
         id,
-        label: entry.label,
+        label: extra ? windowLabel(entry.label + ' ' + number) : entry.label,
         view: markRaw(view),
         draft: {},
         mode: 'Normal',
@@ -249,6 +277,7 @@ watch(
     else if (id !== workspace.active) workspace.split = ''
     workspace.zoom = false
     workspace.active = id
+    if (active.value) active.value.lastUsed = Date.now()
     closeMenu()
   },
   { immediate: true },
@@ -738,6 +767,10 @@ header {
   cursor: pointer;
 }
 .context {
+  max-width: 25%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--cryptotron-neon-magenta);
 }
 .hints {

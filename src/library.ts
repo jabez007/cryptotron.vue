@@ -1,6 +1,32 @@
 import * as cipher from '@jabez007/cryptotron.js/lite'
+import { baconEncoder, tagsEncoder } from './utils/steganography'
+
+// Keep the miniature acrostic deterministic without loading the full text generator.
+const anchors =
+  'Amber Beacon Cold Delta Echo Flux Ghost Hologram Ice Junction Key Laser Metro Neon Orbit Pulse Quartz Relay Static Terminal Uplink Vector Wire Xenon Yield Zero'.split(
+    ' ',
+  )
+const letters = (text: string) => text.toUpperCase().replace(/[^A-Z]/g, '')
 
 const samples: Record<string, (text: string) => string> = {
+  bacon: (text) => {
+    const message = letters(text)
+    return (
+      baconEncoder(message, 'a'.repeat(message.length * 5))
+        .map((bit) => bit.type)
+        .join('')
+        .match(/.{5}/g)
+        ?.join(' ') ?? ''
+    )
+  },
+  acrostic: (text) => Array.from(letters(text), (c) => anchors[c.charCodeAt(0) - 65]).join('\n'),
+  'emoji-smuggling': (text) => {
+    const encoded = tagsEncoder(text, '👍', 'variation-selectors')
+    const selectors = Array.from(encoded)
+      .slice(1)
+      .map((c) => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase())
+    return [encoded, ...selectors].join(' ')
+  },
   caesar: cipher.caesar.encrypt({ shift: 13 }),
   affine: cipher.affine.encrypt({ alpha: 1, beta: 1 }),
   substitution: cipher.substitution.encrypt({ cipherAlphabet: 'qwertyuiopasdfghjklzxcvbnm' }),
@@ -90,15 +116,13 @@ export const library = [
     'Steganography',
     'Use two styles of lettering to conceal a five-bit code.',
     'C',
-    'aaaba',
   ],
   [
     'emoji-smuggling',
     'Emoji smuggling',
     'Steganography',
-    'Hide a message in invisible Unicode characters. Reveal the payload to inspect it.',
-    'HELLO + 👍',
-    '👍',
+    'Each invisible selector after the emoji holds one byte. Its Unicode value is shown alongside.',
+    'HELLO',
   ],
   [
     'acrostic',
@@ -106,9 +130,8 @@ export const library = [
     'Steganography',
     'Conceal letters at the start or end of each line.',
     'CAT',
-    'Cold\nAmber\nTerminal',
   ],
-].map(([id, label, category, description, input, output]) => {
+].map(([id, label, category, description, input]) => {
   const [example, key] = input.split(' · ')
   return {
     id,
@@ -118,7 +141,6 @@ export const library = [
     description,
     example,
     key,
-    output,
     preview: samples[id],
   }
 })

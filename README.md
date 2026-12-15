@@ -18,9 +18,11 @@ CryptoTron is an interactive, cyberpunk-themed digital laboratory for exploring 
 
 ## Workstation controls
 
-The library lists every technique. Edit the sample input on a classical cipher to
-preview its output. **Intercepts** offers three messages to solve with the cipher
-tools. Use **?** to see shortcuts in the app.
+Edit any sample in the library to see its output. Bacon shows groups of five
+bits, Acrostics spells your message down the first column, and Emoji Smuggling
+shows the invisible Unicode selectors beside the carrier. **Intercepts**
+offers three messages to solve with the cipher tools. Press **?** to see
+shortcuts for the active tool and mode.
 
 | Keys | Action |
 | --- | --- |
@@ -52,16 +54,23 @@ message or `k` to edit a key. Press `Esc` to return to Normal mode.
 | `m` | Change the encoding or position mode on steganography pages |
 | `g`, `r` | Generate cover text for Bacon or Acrostics, or reveal a hidden emoji message |
 
-Caesar, Affine, Rail-Fence, Vigenère, Polybius, and Playfair show a
-transformation after a successful run. Editing the input or key clears the
-previous result on these pages.
+Type a message on Caesar’s Encrypt tab and drag the shift slider to preview
+the alphabet. Press `Esc`, then `e` to produce a result. Changing the key clears
+that result and updates the preview.
+
+After a run, use `n`, `p`, or the step slider to trace an Affine mapping, a
+Polybius coordinate, a Rail-Fence letter, or a Playfair pair. In Vigenère,
+toggle **Full tableau** to see all 26 rows. The active key row and plaintext
+column meet at the highlighted ciphertext letter.
 
 ### Chain Builder
 
 Press `a` to add a node. Use `Enter` or double-click to edit its key.
 Use `dd` to delete the selected node, `u` to undo, and `Ctrl+r` to redo.
 The toolbar also offers Undo and Redo. Use **Graph** to toggle the canvas.
-Double-click a connection to detach it.
+Double-click a connection to detach it. If a step is disconnected or a key
+fails, look for a dashed outline and `!` in the list and graph. A conflicting
+connection is marked with a dashed line.
 
 Press `i` to enter a message and `Esc` to finish. Choose **Encrypt** or
 **Decrypt**. The builder displays the final output first. Use `p` to inspect
@@ -72,14 +81,23 @@ the chain in reverse. A chain can end with one steganography node.
 
 - `:open caesar` opens Caesar. `:set shift=3` changes its key.
 - `:encrypt`, `:decrypt`, `:clear`, and `:yank` act on the active session.
-- `:split vigenere` shows Vigenère alongside the current session.
+- `:new` starts a fresh window for the current cipher. Use `:new caesar`
+  to choose a cipher.
+- `:rename Night shift` names the active session. Return with `:open Night shift`.
+- `:split vigenere` shows Vigenère alongside the current session. Use
+  `:split caesar` from the original Caesar window to compare two independent
+  experiments.
 - `:chain caesar | rail-fence` replaces the current graph. Undo restores it.
 - `:theme amber` changes the palette. Other themes are `cyber`, `phosphor`, `ice`, and `ghost`.
 - `:help` opens the shortcut guide.
 
-Each technique has one session. Switching windows keeps your work in memory.
-By default, reloading clears your drafts. **Restore open sessions** in
-`:sessions` saves inputs, keys, and chains in plain text in browser storage.
+Press `Space s` to switch, rename, or close sessions. **New** opens another
+window for the active cipher. The library shows the four most recently used
+sessions first.
+
+By default, reloading clears drafts. **Restore open sessions** in
+`:sessions` saves names, last-used times, inputs, keys, and chains in plain
+text in browser storage.
 Use only practice data. Turn off restoration to remove the saved drafts.
 Run the cipher again after reloading to regenerate the output.
 

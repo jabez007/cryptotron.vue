@@ -11,6 +11,7 @@ export type Draft = {
 export interface Session {
   id: string
   label: string
+  lastUsed?: number
   view: Component | null
   mode: string
   hints: string
@@ -34,15 +35,35 @@ export function createWorkspace() {
   })
 }
 
+// Bare route IDs remain the original windows, including drafts saved before named sessions.
+export function technique(id: string) {
+  return id.split('~')[0]
+}
+
+export function windowRoute(id: string) {
+  const [type, number] = id.split('~')
+  return { name: 'cryptotron-' + type, query: number ? { window: number } : {} }
+}
+
+export function nextWindow(sessions: Session[], type: string) {
+  let number = 2
+  while (sessions.some((item) => item.id === type + '~' + number)) number++
+  return type + '~' + number
+}
+
+type SavedDraft = Draft & { label?: string; lastUsed?: number }
+
 const storageKey = 'cryptotron.sessions.v1'
-export function readDrafts(): Record<string, Draft> | null {
+export function readDrafts(): Record<string, SavedDraft> | null {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null
-    for (const draft of Object.values(saved) as Draft[]) {
+    for (const draft of Object.values(saved) as SavedDraft[]) {
       if (
         !draft ||
         typeof draft !== 'object' ||
+        (draft.label !== undefined && typeof draft.label !== 'string') ||
+        (draft.lastUsed !== undefined && !Number.isFinite(draft.lastUsed)) ||
         [draft.encrypt, draft.decrypt, draft.graph].some(
           (value) => value !== undefined && typeof value !== 'string',
         )
@@ -62,9 +83,10 @@ export function saveDrafts(workspace: ReturnType<typeof createWorkspace>) {
       localStorage.removeItem(storageKey)
       return
     }
-    const drafts: Record<string, Draft> = {}
+    const drafts: Record<string, SavedDraft> = {}
     for (const session of workspace.sessions) {
-      if (session.id !== 'home') drafts[session.id] = session.draft
+      if (session.id !== 'home')
+        drafts[session.id] = { ...session.draft, label: session.label, lastUsed: session.lastUsed }
     }
     localStorage.setItem(storageKey, JSON.stringify(drafts))
   } catch {

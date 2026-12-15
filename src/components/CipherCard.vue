@@ -143,12 +143,14 @@
       <CipherTransformation
         v-if="
           visual &&
-          session &&
+          cipher &&
           cipherActiveTab !== 'theory' &&
-          (cipherActiveTab === 'encrypt' ? encryptOutput : decryptOutput)
+          (cipherActiveTab === 'encrypt'
+            ? encryptOutput || (cipher === 'caesar' && encryptInput)
+            : decryptOutput)
         "
         ref="diagram"
-        :type="session.id"
+        :type="cipher"
         :config="cipherKey"
         :reverse="cipherActiveTab === 'decrypt'"
         :plain="cipherActiveTab === 'encrypt' ? encryptInput : decryptOutput"
@@ -168,8 +170,9 @@ import CyberIcon from './icons/CyberIcon.vue'
 
 import CipherTransformation from './CipherTransformation.vue'
 import { registerKeyEditor, type SetKey } from './keys/mixin'
-import { useSession } from '@/workspace'
+import { useSession, technique } from '@/workspace'
 const session = useSession()
+const cipher = session && technique(session.id)
 const special: Record<string, string> = {
   bacon: 'm Format   g Cover',
   acrostic: 'm Position   g Generate',
@@ -177,8 +180,7 @@ const special: Record<string, string> = {
 }
 const diagram = ref<InstanceType<typeof CipherTransformation>>()
 const visual =
-  session &&
-  ['caesar', 'affine', 'rail-fence', 'vigenere', 'polybius', 'playfair'].includes(session.id)
+  cipher && ['caesar', 'affine', 'rail-fence', 'vigenere', 'polybius', 'playfair'].includes(cipher)
 const tabs = ['theory', 'encrypt', 'decrypt']
 const props = defineProps({
   title: {
@@ -569,7 +571,7 @@ if (session) {
             cipherActiveTab.value === 'decrypt' && props.crackAlgorithm ? 'c Crack' : '',
             'x Clear',
             'y Yank',
-            cipherActiveTab.value === 'encrypt' ? special[session.id] : '',
+            cipher && cipherActiveTab.value === 'encrypt' ? special[cipher] : '',
             diagram.value ? 'n/p Step' : '',
           ]
             .filter(Boolean)

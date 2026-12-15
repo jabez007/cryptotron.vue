@@ -2,7 +2,7 @@
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { library, matches, movement } from '@/library'
-import { useSession, workspaceKey } from '@/workspace'
+import { useSession, workspaceKey, windowRoute } from '@/workspace'
 
 const router = useRouter()
 const session = useSession()
@@ -10,8 +10,8 @@ const workspace = inject(workspaceKey, null)
 const recent = computed(() =>
   workspace?.sessions
     .filter((item) => item.id !== 'home')
-    .slice(-4)
-    .reverse(),
+    .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
+    .slice(0, 4),
 )
 const query = ref('')
 const list = ref<HTMLElement>()
@@ -24,9 +24,7 @@ const current = computed(() => results.value[index.value])
 const move = movement()
 const example = ref('')
 watch(current, (item) => (example.value = item?.example ?? ''), { immediate: true })
-const output = computed(
-  () => current.value?.preview?.(example.value) ?? current.value?.output ?? '',
-)
+const output = computed(() => current.value?.preview(example.value) ?? '')
 
 function select(i: number, focus = true) {
   index.value = i
@@ -100,7 +98,7 @@ if (session) {
         v-for="item in recent"
         :key="item.id"
         class="tool"
-        @click="router.push({ name: 'cryptotron-' + item.id })"
+        @click="router.push(windowRoute(item.id))"
       >
         {{ item.label }}
       </button>
@@ -136,13 +134,11 @@ if (session) {
         <div class="scope">
           <small>Sample input {{ current.key ? '· Key ' + current.key : '' }}</small>
           <input
-            v-if="current.preview"
             aria-label="Sample input"
             :value="example"
             maxlength="32"
             @input="example = ($event.target as HTMLInputElement).value"
           />
-          <code v-else>{{ example }}</code>
           <div class="signal" aria-hidden="true">
             <i
               v-for="(letter, i) in output.repeat(8).slice(0, 35)"
@@ -150,7 +146,10 @@ if (session) {
               :style="{ height: 15 + ((letter.charCodeAt(0) * 13 + i * 7) % 80) + '%' }"
             ></i>
           </div>
-          <small>Output</small><code>{{ output }}</code>
+          <small>{{
+            current.id === 'emoji-smuggling' ? 'Carrier and hidden selectors' : 'Output'
+          }}</small>
+          <code aria-live="polite">{{ output || '…' }}</code>
         </div>
         <p>{{ current.description }}</p>
         <button class="cipher-button primary" @click="router.push({ name: current.name })">
@@ -174,6 +173,10 @@ h1,
 .recent {
   margin-bottom: 1rem;
   flex-wrap: wrap;
+}
+.recent button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .tools label {
   flex: 1;
@@ -280,6 +283,8 @@ code {
   display: block;
   color: var(--cryptotron-neon-cyan);
   font: 700 1.25rem var(--mono);
+  max-height: 12rem;
+  overflow: auto;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }

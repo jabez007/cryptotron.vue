@@ -1,7 +1,7 @@
 <template>
   <div class="form-control">
-    <label class="control-label">Keyword:</label>
-    <input class="cipher-input" type="text" v-model.lazy.trim="keyword.value" />
+    <label :for="inputId" class="control-label">Keyword:</label>
+    <input :id="inputId" class="cipher-input" type="text" v-model.lazy.trim="keyword.value" />
     <div v-if="keyword.hasError" class="error-messages">
       <p v-for="error in keyword.errors" :key="error">{{ error }}</p>
     </div>
@@ -9,7 +9,10 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { useCipherKey, validationRules } from './mixin'
+
+const inputId = useId()
 
 interface VigenereCipherKey {
   keyword: string

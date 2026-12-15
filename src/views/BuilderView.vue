@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch, watchEffect, type Ref } from 'vue'
 import {
   useVueFlow,
   VueFlow,
@@ -21,6 +21,7 @@ import {
   trace,
   makeNode,
   validateEdge,
+  ChainError,
   type Graph,
   type Direction,
   type Step,
@@ -37,7 +38,7 @@ const session = useSession()
 const root = ref<HTMLElement>()
 const input = ref<HTMLTextAreaElement>()
 const file = ref<HTMLInputElement>()
-const error = ref('')
+const error = shallowRef<Error>()
 const graph = ref(
   deserialize(serialize({ nodes: defaultNodes, edges: defaultEdges })),
 ) as Ref<Graph>
@@ -55,27 +56,28 @@ const message = ref(session?.draft.encrypt ?? '')
 const steps = ref<Step[]>([])
 const direction = ref<Direction>('encrypt')
 const move = movement()
-const chain = computed(() => {
+const inspection = computed(() => {
   try {
-    return ordered(graph.value)
-  } catch {
-    return graph.value.nodes
+    return { chain: ordered(graph.value) }
+  } catch (e) {
+    return { chain: graph.value.nodes, error: e as Error }
   }
 })
+const chain = computed(() => inspection.value.chain)
+const issue = computed(() => error.value ?? inspection.value.error)
+function affected(id: string) {
+  return issue.value instanceof ChainError && issue.value.nodeIds.includes(id)
+}
+const edgeOptions = {
+  class: (edge: Edge) =>
+    issue.value instanceof ChainError && issue.value.edgeId === edge.id ? 'conflict' : '',
+}
 const current = computed(() => chain.value.find((n) => n.id === selected.value) ?? chain.value[0])
 const step = computed(() => steps.value.find((item) => item.id === current.value?.id))
 const index = computed(() => chain.value.indexOf(current.value))
-const structureError = computed(() => {
-  try {
-    ordered(graph.value)
-    return ''
-  } catch (e) {
-    return String(e instanceof Error ? e.message : e)
-  }
-})
 function reset() {
   steps.value = []
-  error.value = ''
+  error.value = undefined
 }
 function remember() {
   past.value.push(serialize(graph.value))
@@ -96,11 +98,11 @@ function undo(redo = false) {
   replace(deserialize(saved), false)
 }
 function attempt(operation: () => void) {
-  error.value = ''
+  error.value = undefined
   try {
     operation()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Unable to change the chain.'
+    error.value = e instanceof Error ? e : new Error('Unable to change the chain.')
   }
 }
 function add({ type, label }: { type: string; label: string }) {
@@ -229,7 +231,7 @@ async function load(source?: File) {
       throw Error('Use a .txt, .json or .cipher file.')
     replace(deserialize(await source.text()))
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Could not read the graph.'
+    error.value = new Error(e instanceof Error ? e.message : 'Could not read the graph.')
   }
   if (file.value) file.value.value = ''
 }
@@ -240,7 +242,20 @@ function inputMode(editing: boolean) {
 if (session) {
   session.run = run
   session.mode = 'Builder'
-  session.hints = 'a Add   j/k Move   ↵ Edit   dd Delete   u Undo   n/p Step'
+  watchEffect(() => {
+    session.hints =
+      session.mode === 'Insert'
+        ? 'Esc  Finish input'
+        : [
+            'a Add',
+            current.value && 'j/k Move   ↵ Edit   dd Delete',
+            past.value.length && 'u Undo',
+            future.value.length && 'Ctrl+r Redo',
+            steps.value.length && 'n/p Step',
+          ]
+            .filter(Boolean)
+            .join('   ')
+  })
   if (session.draft.graph) attempt(() => replace(deserialize(session.draft.graph!), false))
   watch(
     [message, () => serialize(graph.value)],
@@ -284,17 +299,19 @@ if (session) {
           :key="node.id"
           class="tool"
           :aria-pressed="current === node"
+          :aria-invalid="affected(node.id)"
           @keydown.enter.prevent.stop="edit(node)"
           @click="selected = node.id"
           @dblclick="edit(node)"
         >
-          <kbd>{{ i + 1 }}</kbd> {{ node.label }}
+          <kbd>{{ i + 1 }}</kbd> {{ node.label }} <strong v-if="affected(node.id)">!</strong>
         </button>
       </div>
       <div class="canvas" v-show="showGraph">
         <VueFlow
           v-model:nodes="graph.nodes"
           v-model:edges="graph.edges"
+          :default-edge-options="edgeOptions"
           :delete-key-code="null"
           fit-view-on-init
           @node-click="selected = $event.node.id"
@@ -305,12 +322,21 @@ if (session) {
           @edge-update="connect($event.connection, $event.edge)"
           @edge-double-click="disconnect($event.edge)"
         >
-          <Background /><Controls position="bottom-left" />
+          <Background />
+          <Controls position="bottom-left">
+            <template #icon-zoom-in><span role="img" aria-label="Zoom in">+</span></template>
+            <template #icon-zoom-out><span role="img" aria-label="Zoom out">−</span></template>
+            <template #icon-fit-view
+              ><span role="img" aria-label="Fit chain in view">⛶</span></template
+            >
+            <template #icon-unlock><span role="img" aria-label="Lock graph">🔓</span></template>
+            <template #icon-lock><span role="img" aria-label="Unlock graph">🔒</span></template>
+          </Controls>
           <template #node-default="{ id, label }"
             ><Handle type="target" :position="Position.Left" /><span
               class="node"
-              :class="{ lit: current?.id === id }"
-              >{{ label }}</span
+              :class="{ lit: current?.id === id, conflict: affected(id) }"
+              ><strong v-if="affected(id)">! </strong>{{ label }}</span
             ><Handle type="source" :position="Position.Right"
           /></template>
         </VueFlow>
@@ -325,7 +351,7 @@ if (session) {
       </button>
       <button class="tool danger" @click="remove">Delete node</button>
     </div>
-    <p role="alert" v-if="error || structureError">{{ error || structureError }}</p>
+    <p role="alert" v-if="issue">{{ issue.message }}</p>
     <div class="readout">
       <div class="pane">
         <label
@@ -434,6 +460,10 @@ h1 {
   background: var(--cryptotron-card-bg);
   padding: 0;
 }
+.canvas [role='img'] {
+  color: var(--cryptotron-text-primary);
+  font: 1rem var(--mono);
+}
 .node {
   display: block;
   padding: 0.75rem;
@@ -443,6 +473,17 @@ h1 {
   outline: 1px solid var(--cryptotron-neon-cyan);
   box-shadow: 0 0 14px var(--line);
   color: var(--cryptotron-neon-cyan);
+}
+.canvas :deep(.conflict .vue-flow__edge-path) {
+  stroke: var(--error);
+  stroke-width: 3;
+  stroke-dasharray: 5 3;
+}
+.node.conflict,
+.chain .tool[aria-invalid='true'] {
+  outline: 2px dashed var(--error);
+  outline-offset: -2px;
+  color: var(--error);
 }
 [role='alert'] {
   color: var(--amber);
