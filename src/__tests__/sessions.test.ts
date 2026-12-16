@@ -4,6 +4,7 @@ import { markRaw, nextTick, reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
 import Caesar from '@/views/CaesarView.vue'
+import Polybius from '@/views/PolybiusView.vue'
 import Intercepts from '@/views/InterceptView.vue'
 import { createWorkspace, readDrafts, saveDrafts, sessionKey, type Session } from '@/workspace'
 import { library, matches, movement } from '@/library'
@@ -53,6 +54,7 @@ describe('workstation', () => {
     await nextTick()
     expect(view.get<HTMLInputElement>('input[type=number]').element.value).toBe('3')
     expect(() => session.run('set', 'shift=99')).toThrow('Must be between')
+    expect(() => session.run('set', 'shift=3=4')).toThrow('Enter a whole number')
     await view.get('textarea').setValue('HELLO')
     session.run('encrypt')
     await nextTick()
@@ -60,6 +62,15 @@ describe('workstation', () => {
     expect(view.get('.visual').text()).toContain('H → K')
     await view.get('.cipher-content').trigger('keydown', { key: 'n' })
     expect(view.get('.visual').text()).toContain('E → H')
+    view.unmount()
+  })
+  it('passes the full assignment value to the Polybius key editor', async () => {
+    const session = makeSession()
+    session.id = 'polybius'
+    const view = mount(Polybius, { global: { provide: { [sessionKey as symbol]: session } } })
+    session.run('set', 'cipherChars=12=34')
+    await nextTick()
+    expect(view.get<HTMLInputElement>('input[maxlength="5"]').element.value).toBe('12=34')
     view.unmount()
   })
   it('keeps a live alphabet when a Caesar key change invalidates the result', async () => {

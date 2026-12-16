@@ -349,9 +349,7 @@ onMounted(() => {
   if (session?.draft.key) emit('update:cipherKey', { ...props.cipherKey, ...session.draft.key })
 })
 
-onUnmounted(() => {
-  if (crackTimer) clearTimeout(crackTimer)
-})
+onUnmounted(cancelCrack)
 
 const encryptInput = ref(session?.draft.encrypt ?? '')
 const encryptOutput = ref('')
@@ -395,11 +393,16 @@ watch(encryptInput, (value) => {
   props.onEncryptInputChange?.(value)
 })
 
-watch(decryptInput, () => {
-  recovered.value = false
-  decryptOutput.value = ''
-  decryptError.value = ''
-})
+watch(
+  decryptInput,
+  () => {
+    cancelCrack()
+    recovered.value = false
+    decryptOutput.value = ''
+    decryptError.value = ''
+  },
+  { flush: 'sync' },
+)
 
 watch(
   () => props.cipherKey,
@@ -414,6 +417,8 @@ watch(
 )
 
 const decrypt = () => {
+  cancelCrack()
+  recovered.value = false
   if (decryptPanel.value?.querySelector('.error-messages')) {
     decryptError.value = 'Correct the key first.'
     decryptOutput.value = ''
@@ -477,7 +482,13 @@ const yankOutput = () => {
     })
 }
 
-const crack = async () => {
+function cancelCrack() {
+  if (crackTimer !== null) clearTimeout(crackTimer)
+  crackTimer = null
+  isCracking.value = false
+}
+
+const crack = () => {
   if (!props.crackAlgorithm || !decryptInput.value || isCracking.value) return
 
   const ciphertext = decryptInput.value
@@ -486,35 +497,32 @@ const crack = async () => {
 
   // Crack algorithms in the library are synchronous but might be heavy.
   // We yield to the event loop to allow the "Cracking..." UI to paint.
-  crackTimer = setTimeout(() => {
+  const attempt = setTimeout(async () => {
     try {
       const result = props.crackAlgorithm!(ciphertext)
-      if (result && result.key) {
-        // Validate that the key has at least one property (is an object)
-        const isValidKey = typeof result.key === 'object' && Object.keys(result.key).length > 0
-
-        if (isValidKey) {
-          // Emit updated key instead of mutating prop
-          emit('update:cipherKey', result.key)
-          // Update decrypt output with the recovered plaintext
-          nextTick(() => {
-            decryptOutput.value = result.plaintext
-            recovered.value = true
-          })
-        } else {
-          decryptError.value = 'invalid key recovered'
-        }
-      } else {
+      if (crackTimer !== attempt) return
+      if (!result?.key) {
         decryptError.value = 'no key found'
+        return
       }
+      if (typeof result.key !== 'object' || !Object.keys(result.key).length) {
+        decryptError.value = 'invalid key recovered'
+        return
+      }
+      emit('update:cipherKey', result.key)
+      // The key watcher clears old results before this attempt can publish its plaintext.
+      await nextTick()
+      if (crackTimer !== attempt) return
+      decryptOutput.value = result.plaintext
+      recovered.value = true
     } catch (err) {
       console.error(err)
       decryptError.value = 'cracking failed'
     } finally {
-      isCracking.value = false
-      crackTimer = null
+      if (crackTimer === attempt) cancelCrack()
     }
   }, 0)
+  crackTimer = attempt
 }
 const actions: Record<string, () => void> = {
   '1': () => switchTab('theory'),
@@ -548,17 +556,18 @@ let setKey: SetKey | undefined
 provide(registerKeyEditor, (handler) => {
   setKey = handler
 })
+function assignKey(arg = '') {
+  if (!setKey) throw Error('Choose a key field in the editor')
+  const separator = arg.indexOf('=')
+  if (separator < 1) throw Error('Use :set name=value')
+  setKey(arg.slice(0, separator), arg.slice(separator + 1))
+  if (cipherActiveTab.value === 'theory') switchTab('encrypt')
+}
 if (session) {
   const defaultKey = { ...props.cipherKey }
   session.run = (action, arg) => {
     if (action === 'focus') return focusRegion(arg)
-    if (action === 'set') {
-      if (!arg || !setKey) throw Error('Choose a key field in the editor')
-      const [name, value] = arg.split('=')
-      setKey(name, value)
-      if (cipherActiveTab.value === 'theory') switchTab('encrypt')
-      return
-    }
+    if (action === 'set') return assignKey(arg)
     if (action === 'crack' && !props.crackAlgorithm)
       throw Error('This technique does not support cracking.')
     const shortcut: Record<string, string> = {

@@ -1,14 +1,21 @@
 import { mount } from '@vue/test-utils'
+import { h } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import CipherCard from '@/components/CipherCard.vue'
 import CipherOutput from '@/components/CipherOutput.vue'
 import Affine from '@/views/AffineView.vue'
 import Polybius from '@/views/PolybiusView.vue'
+import KeyCaesar from '@/components/keys/KeyCaesar.vue'
+import CipherTransformation from '@/components/CipherTransformation.vue'
+import { vigenere } from '@jabez007/cryptotron.js/lite'
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 function card() {
   return mount(CipherCard, {
@@ -76,6 +83,86 @@ it('invalidates output when the key changes', async () => {
   expect(result.props('text')).toBe('RESULT')
   await view.setProps({ cipherKey: { shift: 2 } })
   expect(result.props('text')).toBe('')
+  view.unmount()
+})
+
+function recoveryCard() {
+  vi.useFakeTimers()
+  const crackAlgorithm = vi.fn(() => ({ key: { shift: 3 }, plaintext: 'HELLO' }))
+  const view = mount(CipherCard, {
+    props: {
+      title: 'Caesar',
+      cipherKey: { shift: 13 },
+      encryptAlgorithm: () => () => '',
+      decryptAlgorithm: () => () => 'DECRYPTED',
+      crackAlgorithm,
+      'onUpdate:cipherKey': (cipherKey: object) => view.setProps({ cipherKey }),
+    },
+    slots: { cipherKey: () => h(KeyCaesar, { cipherKey: { shift: 13 } }) },
+  })
+  const start = async () => {
+    await view.trigger('keydown', { key: '3' })
+    await view.get('.tab-panel.active .cipher-textarea').setValue('KHOOR')
+    await view.trigger('keydown', { key: 'c' })
+  }
+  return { view, start, crackAlgorithm }
+}
+
+it('clears the recovery badge when validation rejects a subsequent decrypt', async () => {
+  const { view, start } = recoveryCard()
+  await start()
+  await vi.runOnlyPendingTimersAsync()
+  expect(view.find('.recovered').exists()).toBe(true)
+  expect(view.get('.tab-panel.active .terminal-text').text()).toBe('HELLO')
+  await view.get('.tab-panel.active input[type=number]').setValue('26')
+  await view.trigger('keydown', { key: 'd' })
+  expect(view.text()).toContain('Correct the key first')
+  expect(view.find('.recovered').exists()).toBe(false)
+  expect(view.get('.tab-panel.active .terminal-text').text()).toBe('')
+  view.unmount()
+})
+
+it('cancels pending key recovery when ciphertext is cleared', async () => {
+  const { view, start, crackAlgorithm } = recoveryCard()
+  await start()
+  await view.trigger('keydown', { key: 'x' })
+  await vi.runOnlyPendingTimersAsync()
+  expect(crackAlgorithm).not.toHaveBeenCalled()
+  expect(view.emitted('update:cipherKey')).toBeUndefined()
+  expect(view.find('.recovered').exists()).toBe(false)
+  expect(view.text()).not.toContain('HELLO')
+  await start()
+  await vi.runOnlyPendingTimersAsync()
+  expect(view.find('.recovered').exists()).toBe(true)
+  view.unmount()
+})
+
+it('discards a recovered result if input changes before the key update completes', async () => {
+  const { view, start } = recoveryCard()
+  await start()
+  vi.runOnlyPendingTimers()
+  await view.get('.tab-panel.active .cipher-textarea').setValue('NEW')
+  await view.vm.$nextTick()
+  expect(view.find('.recovered').exists()).toBe(false)
+  expect(view.text()).not.toContain('HELLO')
+  view.unmount()
+})
+
+it.each([
+  ['AßA', 'BC'],
+  ['AA', 'BßC'],
+  ['AA', 'BC'],
+])('matches Vigenère shifts for %s with key %s', async (plain, keyword) => {
+  const config = { keyword }
+  const encoded = vigenere.encrypt(config)(plain)
+  const view = mount(CipherTransformation, {
+    props: { type: 'vigenere', config, plain, encoded, reverse: false },
+  })
+  expect(view.get('.pair').text()).toBe('A → B')
+  expect(view.get('.toolbar').text()).toContain('1 / 2')
+  await view.get('[aria-keyshortcuts=n]').trigger('click')
+  expect(view.get('.pair').text()).toBe('A → C')
+  expect(view.get('.toolbar').text()).toContain('Key C')
   view.unmount()
 })
 

@@ -10,7 +10,10 @@ const props = defineProps<{
   reverse: boolean
 }>()
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-const letters = (text: string) => text.toUpperCase().replace(/[^A-Z]/g, '')
+const letters = (text: string) =>
+  props.type === 'vigenere'
+    ? text.replace(/[^a-zA-Z]/g, '').toUpperCase()
+    : text.toUpperCase().replace(/[^A-Z]/g, '')
 const keyword = computed(() => letters(String(props.config.keyword || '')))
 const square = computed(() => [...new Set((keyword.value + alphabet).replace(/J/g, 'I'))].join(''))
 const coords = computed(() => String(props.config.cipherChars || '12345'))
