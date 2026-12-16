@@ -1,0 +1,533 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { markRaw, nextTick, reactive } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import App from '@/App.vue'
+import Caesar from '@/views/CaesarView.vue'
+import Intercepts from '@/views/InterceptView.vue'
+import { createWorkspace, readDrafts, saveDrafts, sessionKey, type Session } from '@/workspace'
+import { library, matches, movement } from '@/library'
+import { resolveId, useCommands } from '@/commands'
+import routes from '@/router/routes'
+
+function makeSession(): Session {
+  return reactive({
+    id: 'caesar',
+    label: 'Caesar',
+    view: markRaw(Caesar),
+    mode: '',
+    hints: '',
+    draft: {},
+    run: () => {},
+  })
+}
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
+
+describe('workstation', () => {
+  it('prioritizes live shortcuts for the active session', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: routes() })
+    await router.push('/caesar')
+    const app = mount(App, {
+      attachTo: document.body,
+      global: { plugins: [router], stubs: { LabDialog: { template: '<div><slot /></div>' } } },
+    })
+    await app.get('.cipher-content').trigger('keydown', { key: '2' })
+    await app.get('[aria-label="Keyboard help"]').trigger('click')
+    const help = app.get('.help').text()
+    app.unmount()
+    expect(help).toContain('Caesar')
+    expect(help).toContain('e Encrypt')
+    expect(help).not.toContain('dd Delete')
+    expect(help).not.toContain('n/p Step')
+  })
+  it('uses the same editor validation for commands and the shift field', async () => {
+    const session = makeSession()
+    const view = mount(Caesar, { global: { provide: { [sessionKey as symbol]: session } } })
+    session.run('set', 'shift=3')
+    await nextTick()
+    expect(view.get<HTMLInputElement>('input[type=number]').element.value).toBe('3')
+    expect(() => session.run('set', 'shift=99')).toThrow('Must be between')
+    await view.get('textarea').setValue('HELLO')
+    session.run('encrypt')
+    await nextTick()
+    expect(view.get('.terminal-text').text()).toBe('KHOOR')
+    expect(view.get('.visual').text()).toContain('H → K')
+    await view.get('.cipher-content').trigger('keydown', { key: 'n' })
+    expect(view.get('.visual').text()).toContain('E → H')
+    view.unmount()
+  })
+  it('keeps a live alphabet when a Caesar key change invalidates the result', async () => {
+    const session = makeSession()
+    const view = mount(Caesar, { global: { provide: { [sessionKey as symbol]: session } } })
+    await view.get('.cipher-content').trigger('keydown', { key: '2' })
+    await view.get('textarea').setValue('ABC')
+    session.run('encrypt')
+    await nextTick()
+    session.run('set', 'shift=3')
+    await nextTick()
+    expect(view.get('.visual').text()).toContain('A → D')
+    expect(view.get('.visual').text()).toContain('Preview')
+    view.unmount()
+  })
+  it('persists only opted-in drafts and removes them on opt-out', () => {
+    const workspace = createWorkspace()
+    const session = makeSession()
+    session.draft = { encrypt: 'HELLO', tab: 'encrypt', key: { shift: 3 } }
+    workspace.sessions.push(session)
+    saveDrafts(workspace)
+    expect(readDrafts()).toBeNull()
+    workspace.remember = true
+    saveDrafts(workspace)
+    expect(readDrafts()).toEqual({ caesar: { ...session.draft, label: 'Caesar' } })
+    workspace.remember = false
+    saveDrafts(workspace)
+    expect(readDrafts()).toBeNull()
+  })
+  it('keeps the last saved draft when a key cannot be serialized', () => {
+    const workspace = createWorkspace()
+    const session = makeSession()
+    workspace.sessions.push(session)
+    workspace.remember = true
+    session.draft = { encrypt: 'HELLO' }
+    expect(saveDrafts(workspace)).toBe(true)
+
+    session.draft = { encrypt: 'WORLD', key: { shift: BigInt(3) } }
+    expect(saveDrafts(workspace)).toBe(false)
+    expect(workspace.notice).toContain('in memory only')
+    expect(readDrafts()?.caesar.encrypt).toBe('HELLO')
+  })
+  it.each([null, 'shift=7', 7, [], false])('rejects a non-object draft key %j', (key) => {
+    localStorage.setItem('cryptotron.sessions.v1', JSON.stringify({ caesar: { key } }))
+    expect(readDrafts()).toBeNull()
+  })
+  it('restores a partial Affine key over current defaults', async () => {
+    localStorage.setItem(
+      'cryptotron.sessions.v1',
+      JSON.stringify({ affine: { tab: 'encrypt', key: { alpha: 5 } } }),
+    )
+    const { app, command } = await navigation()
+    try {
+      await command('open affine')
+      expect(app.get<HTMLSelectElement>('.current select').element.value).toBe('5')
+      expect(app.get<HTMLInputElement>('.current input[type=number]').element.value).toBe('1')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('keeps theme and CRT controls working when storage is blocked', async () => {
+    const blocked = () => {
+      throw new DOMException('Storage blocked', 'SecurityError')
+    }
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked })
+    const { app } = await navigation()
+    try {
+      expect(app.get('.cryptotron-app').attributes('data-theme')).toBe('cyber')
+      await app.get('.crt-toggle-btn').trigger('click')
+      expect(app.find('.crt-overlay').exists()).toBe(false)
+      await app.get('footer .tool').trigger('click')
+      const input = app.get('input[aria-label="command"]')
+      await input.setValue('theme amber')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(app.get('.cryptotron-app').attributes('data-theme')).toBe('amber')
+      expect(app.get('[role=status]').text()).toContain('Browser storage unavailable')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('restores drafts stored before windows had names', async () => {
+    localStorage.setItem(
+      'cryptotron.sessions.v1',
+      JSON.stringify({ caesar: { tab: 'encrypt', encrypt: 'LEGACY' } }),
+    )
+    const router = createRouter({ history: createMemoryHistory(), routes: routes() })
+    await router.push('/caesar')
+    const app = mount(App, { global: { plugins: [router] } })
+    expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('LEGACY')
+    expect(app.get('.current').attributes('aria-label')).toBe('Caesar')
+    app.unmount()
+  })
+  it('keeps cipher addresses available after renaming a session', async () => {
+    const workspace = createWorkspace()
+    workspace.active = 'caesar'
+    workspace.sessions.push(makeSession())
+    const commands = useCommands(workspace, async (id) => (workspace.active = id), vi.fn(), vi.fn())
+    await commands.execute('rename substitution')
+    expect(workspace.sessions[0].label).toBe('Caesar')
+    await commands.execute('rename Night shift')
+    await commands.execute('new')
+    expect(workspace.active).not.toBe('caesar')
+    await commands.execute('open Night shift')
+    expect(workspace.active).toBe('caesar')
+  })
+  it('routes split, zoom and theme commands and keeps command history in memory', async () => {
+    const workspace = createWorkspace()
+    workspace.active = 'caesar'
+    const commands = useCommands(workspace, async (id) => (workspace.active = id), vi.fn(), vi.fn())
+    commands.show('command')
+    await commands.execute('split vigenere')
+    expect(workspace.active).toBe('vigenere')
+    expect(workspace.splitIds).toEqual(['caesar', 'vigenere'])
+    expect(commands.history.value).toEqual(['split vigenere'])
+    await commands.execute('zoom')
+    expect(workspace.zoom).toBe(true)
+    await commands.execute('theme amber')
+    expect(workspace.theme).toBe('amber')
+  })
+  async function navigation() {
+    const router = createRouter({ history: createMemoryHistory(), routes: routes() })
+    await router.push('/')
+    const app = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [router],
+        stubs: { LabDialog: { template: '<div><slot /></div>' }, VueFlow: true },
+      },
+    })
+    const command = async (text: string) => {
+      await app.get('footer .tool').trigger('click')
+      const input = app.get('input[aria-label="command"]')
+      await input.setValue(text)
+      await input.trigger('keydown', { key: 'Enter' })
+      await vi.waitFor(
+        () => expect(router.currentRoute.value.path).toBe('/' + text.split(' ')[1]),
+        { timeout: 3000 },
+      )
+    }
+    const menu = async () => {
+      await app.get('.current').trigger('keydown', { key: ' ' })
+      return app.get('.choices')
+    }
+    const space = async (key: string) => {
+      const choices = await menu()
+      await choices.trigger('keydown', { key })
+      await flushPromises()
+    }
+    const visible = () =>
+      app
+        .findAll('.session-pane')
+        .filter((pane) => pane.isVisible())
+        .map((pane) => pane.attributes('aria-label'))
+    const current = () => app.get('.current').attributes('aria-label')
+    return { app, router, command, space, menu, visible, current }
+  }
+  const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  it('warns before leaving only while unsaved cipher drafts exist', async () => {
+    const { app, command, space } = await navigation()
+    try {
+      await command('open caesar')
+      await app.get('.current .cipher-content').trigger('keydown', { key: '2' })
+      expect(canLeave()).toBe(true)
+      const field = app.get('.current textarea')
+      await field.setValue('HELLO')
+      expect(canLeave()).toBe(false)
+      await field.setValue('')
+      expect(canLeave()).toBe(true)
+      await app.get('.current input[type=number]').setValue('7')
+      expect(canLeave()).toBe(false)
+      await command('open affine')
+      expect(canLeave()).toBe(false)
+      await space('s')
+      const remember = app.get('input[type=checkbox]')
+      await remember.setValue(true)
+      expect(canLeave()).toBe(true)
+      await remember.setValue(false)
+      expect(canLeave()).toBe(false)
+    } finally {
+      app.unmount()
+    }
+    expect(canLeave()).toBe(true)
+  })
+  it('warns before leaving when a session save fails', async () => {
+    const { app, command, space } = await navigation()
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    })
+    try {
+      await command('open caesar')
+      await app.get('.current textarea').setValue('HELLO')
+      await space('s')
+      await app.get('input[type=checkbox]').setValue(true)
+      expect(canLeave()).toBe(false)
+    } finally {
+      write.mockRestore()
+      app.unmount()
+    }
+  })
+  it('warns before leaving an edited chain until the edit is undone', async () => {
+    const { app, command } = await navigation()
+    try {
+      await command('open builder')
+      const builder = app.get('.current main')
+      expect(canLeave()).toBe(true)
+      await builder.trigger('keydown', { key: 'd' })
+      await builder.trigger('keydown', { key: 'd' })
+      expect(canLeave()).toBe(false)
+      await builder.trigger('keydown', { key: 'u' })
+      expect(canLeave()).toBe(true)
+    } finally {
+      app.unmount()
+    }
+  })
+  it('keeps pane movement separate from numbered session navigation', async () => {
+    const { app, command, space, visible, current } = await navigation()
+    try {
+      await command('open bacon')
+      await command('open caesar')
+      await command('split affine')
+      await command('split vigenere')
+      const group = ['Caesar', 'Affine', 'Vigenère']
+      expect(visible()).toEqual(group)
+      expect(app.findAll('.windows kbd').map((key) => key.text())).toEqual(['1', '2', '3', '4'])
+      await space('l')
+      expect(current()).toBe('Caesar')
+      await space('h')
+      expect(current()).toBe('Vigenère')
+      await space('w')
+      await app.get('.choices').trigger('keydown', { key: 'k' })
+      await flushPromises()
+      expect(current()).toBe('Affine')
+      await space('w')
+      await app.get('.choices').trigger('keydown', { key: 'j' })
+      await flushPromises()
+      expect(current()).toBe('Vigenère')
+      await space('n')
+      expect(visible()).toEqual(["Bacon's encoding"])
+      await space('p')
+      expect(current()).toBe('Vigenère')
+      expect(visible()).toEqual(group)
+      await space('3')
+      expect(current()).toBe('Affine')
+      await space('z')
+      expect(visible()).toEqual(['Affine'])
+      await space('z')
+      expect(visible()).toEqual(group)
+      await space('s')
+      const picker = app.get('.deck')
+      await picker.trigger('keydown', { key: 'j' })
+      expect(document.activeElement?.textContent).toContain('Vigenère')
+      await picker.trigger('keydown', { key: 'k' })
+      expect(document.activeElement?.textContent).toContain('Affine')
+      await picker.get('[aria-label="Close Affine"]').trigger('click')
+      await flushPromises()
+      expect(visible()).toEqual(['Caesar', 'Vigenère'])
+      expect(current()).toBe('Vigenère')
+      await app.get('.current').trigger('keydown', { key: 'Escape' })
+      expect(visible()).toEqual(['Vigenère'])
+      await space('1')
+      expect(current()).toBe("Bacon's encoding")
+      await space('2')
+      expect(visible()).toEqual(['Caesar'])
+    } finally {
+      app.unmount()
+    }
+  })
+  it('focuses cipher controls through Space w and leaves Ctrl+w to the browser', async () => {
+    const { app, command, space } = await navigation()
+    try {
+      await command('open caesar')
+      const closeTab = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, cancelable: true })
+      expect(app.get('.current').element.dispatchEvent(closeTab)).toBe(true)
+      await app.get('.current').trigger('keydown', { key: '3' })
+      for (const [key, selector] of [
+        ['h', '.cipher-textarea'],
+        ['j', '.result'],
+        ['k', 'summary'],
+        ['l', '.result'],
+      ]) {
+        await space('w')
+        const choices = app.get('.choices')
+        await choices.trigger('keydown', { key: 'Shift' })
+        await choices.trigger('keydown', { key })
+        await flushPromises()
+        expect(document.activeElement).toBe(app.get('.tab-panel.active ' + selector).element)
+        if (key === 'h')
+          await app.get('.tab-panel.active textarea').trigger('keydown', { key: 'Escape' })
+      }
+    } finally {
+      app.unmount()
+    }
+  })
+  it('switches panes with Space h/l and keeps Alt+h for Home', async () => {
+    const { app, router, command, menu, visible } = await navigation()
+    try {
+      const windows = await menu()
+      expect(windows.text()).toContain('Previous session')
+      expect(windows.text()).toContain('Next session')
+      expect(windows.text()).toContain('Window')
+      await app.get('.deck header button').trigger('click')
+
+      await command('split caesar')
+      await app.get('.current textarea').setValue('ROMAN')
+      await command('split affine')
+      await app.get('.current textarea').setValue('LINEAR')
+
+      for (const [key, target, draft] of [
+        ['h', 'Caesar', 'ROMAN'],
+        ['l', 'Affine', 'LINEAR'],
+      ]) {
+        const choices = await menu()
+        expect(app.get('.choices').text()).toContain('Switch panes → ' + target)
+        expect(
+          choices
+            .get('.switcher')
+            .findAll('kbd')
+            .map((k) => k.text()),
+        ).toEqual(['h', 'l'])
+        await choices.trigger('keydown', { key })
+        await flushPromises()
+        expect(visible()).toEqual(['Caesar', 'Affine'])
+        expect(app.get('.current').attributes('aria-label')).toBe(target)
+        expect(app.get('.current').element.contains(document.activeElement)).toBe(true)
+        expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe(draft)
+      }
+      const unbound = new KeyboardEvent('keydown', { key: 'l', altKey: true, cancelable: true })
+      expect(app.get('.current').element.dispatchEvent(unbound)).toBe(true)
+      await app.get('.current').trigger('keydown', { key: 'h', altKey: true })
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('accepts ceasar as a command alias for Caesar', () => {
+    expect(resolveId('ceasar')).toBe('caesar')
+  })
+  it('splits two Caesar experiments and restores their names, keys and messages independently', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: routes() })
+    await router.push('/caesar')
+    const start = () =>
+      mount(App, {
+        attachTo: document.body,
+        global: { plugins: [router], stubs: { LabDialog: { template: '<div><slot /></div>' } } },
+      })
+    let app = start()
+    const execute = async (text: string) => {
+      await app.get('footer .tool').trigger('click')
+      const command = app.get('input[aria-label="command"]')
+      await command.setValue(text)
+      await command.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+    }
+    await execute('set shift=3')
+    await app.get('.current textarea').setValue('HELLO')
+    await execute('split caesar')
+    expect(app.findAll('.split .session-pane')).toHaveLength(2)
+    await execute('rename Night shift')
+    await execute('set shift=7')
+    await app.get('.current textarea').setValue('WORLD')
+    await execute('encrypt')
+    expect(app.get('.current .visual').text()).toContain('W → D')
+    await execute('sessions')
+    await app.get('input[type=checkbox]').setValue(true)
+    await flushPromises()
+    app.unmount()
+    app = start()
+    await flushPromises()
+    expect(app.get('.current').attributes('aria-label')).toBe('Night shift')
+    expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('WORLD')
+    expect(app.get<HTMLInputElement>('.current input[type=number]').element.value).toBe('7')
+    await router.push('/caesar')
+    await flushPromises()
+    expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('HELLO')
+    expect(app.get<HTMLInputElement>('.current input[type=number]').element.value).toBe('3')
+    await router.push('/')
+    await flushPromises()
+    expect(app.findAll('.recent button').map((b) => b.text())).toEqual(['Caesar', 'Night shift'])
+    app.unmount()
+  })
+  it('restores an open cipher and its state through the router', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: routes() })
+    await router.push('/caesar')
+    const app = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+    await app.get('.cipher-content').trigger('keydown', { key: '2' })
+    await app.get('textarea').setValue('HELLO')
+    await router.push('/vigenere')
+    await nextTick()
+    expect(app.get('.session-pane.current').text()).toContain('Vigenère')
+    await router.push('/caesar')
+    await nextTick()
+    expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('HELLO')
+    expect(app.get('.nav-overlay').attributes('inert')).toBeDefined()
+    app.unmount()
+  })
+  it('encodes edits to every steganography sample', () => {
+    const preview = (id: string, text: string) =>
+      library.find((item) => item.id === id)?.preview(text)
+    expect(preview('bacon', 'AB')).toBe('aaaaa aaaab')
+    expect(
+      preview('acrostic', 'LAB')
+        ?.split('\n')
+        .map((line) => line[0])
+        .join(''),
+    ).toBe('LAB')
+    expect(preview('emoji-smuggling', 'A')).toContain('U+E0131')
+    expect(preview('emoji-smuggling', '🌙')).not.toEqual(preview('emoji-smuggling', 'A'))
+  })
+  it('looks up labels and moves through the full library', () => {
+    expect(resolveId('Vigenère')).toBe('vigenere')
+    expect(matches('Polybius', 'plbs')).toBe(true)
+    const move = movement()
+    expect(move('G', 0, 13)).toBe(12)
+    expect(move('g', 12, 13)).toBe(12)
+    expect(move('g', 12, 13)).toBe(0)
+    expect(library.find((item) => item.id === 'caesar')?.preview('HELLO')).toBe('URYYB')
+  })
+  it('checks the recovered message for each transmission', async () => {
+    const view = mount(Intercepts)
+    for (const [i, answer] of [
+      'the eagle has landed',
+      'meet at the north gate',
+      'signal lost at midnight',
+    ].entries()) {
+      await view.findAll('.button-group button')[i].trigger('click')
+      await view.get('input').setValue(answer)
+      await view.get('form').trigger('submit')
+      expect(view.text()).toContain('Transmission recovered.')
+    }
+    view.unmount()
+  })
+})
+
+it.each([
+  ['affine', 'E → F', '(1 × 4 + 1) mod 26 = 5'],
+  ['vigenere', 'E → S', 'Key O'],
+  ['polybius', 'E → AE', 'Row A · column E'],
+  ['playfair', 'LX → SU', 'Rectangle'],
+  ['rail-fence', 'Rail 2 of 3', 'read row by row'],
+])('steps through the real %s transformation', async (id, pair, description) => {
+  const route = routes().find((item) => item.name === 'cryptotron-' + id)!
+  const { default: View } = await route.component()
+  const session = makeSession()
+  session.id = id
+  const view = mount(View, { global: { provide: { [sessionKey as symbol]: session } } })
+  await view.get('textarea').setValue('HELLO')
+  session.run('encrypt')
+  await nextTick()
+  await view.get('.cipher-content').trigger('keydown', { key: 'n' })
+  const visual = view.get('.visual').text()
+  expect(visual).toContain(pair)
+  expect(visual).toContain(description)
+  for (const key of ['p', 'n']) {
+    const button = view.get('[aria-keyshortcuts="' + key + '"]')
+    expect(button.attributes('aria-label')).toContain(button.text())
+  }
+  if (['vigenere', 'playfair', 'rail-fence'].includes(id)) {
+    const key = view.get<HTMLInputElement>('.tab-panel.active input')
+    expect(key.element.labels?.length).toBe(1)
+  }
+  if (id === 'vigenere') {
+    await view.get('[aria-label="Full tableau"]').trigger('click')
+    expect(view.get('.strip').attributes('tabindex')).toBe('0')
+    expect(view.findAll('.tableau > div')).toHaveLength(26)
+    expect(view.findAll('.tableau .encoded')).toHaveLength(1)
+  }
+  if (id === 'playfair') expect(view.findAll('.square svg path')).toHaveLength(2)
+  if (id === 'rail-fence') expect(view.get('.traveller').text()).toBe('E')
+  view.unmount()
+})

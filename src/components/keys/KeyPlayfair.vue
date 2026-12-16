@@ -1,7 +1,8 @@
 <template>
   <div class="form-control">
-    <label class="control-label">Keyword:</label>
+    <label :for="inputId" class="control-label">Keyword:</label>
     <input
+      :id="inputId"
       class="cipher-input"
       type="text"
       v-model.lazy="keyword.value"
@@ -14,7 +15,10 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { useCipherKey, validationRules } from './mixin'
+
+const inputId = useId()
 
 interface PlayfairCipherKey {
   keyword: string

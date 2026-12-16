@@ -1,4 +1,16 @@
-import { computed, reactive, ref, watchEffect, type WritableComputedRef } from 'vue'
+import {
+  computed,
+  inject,
+  reactive,
+  ref,
+  watchEffect,
+  type InjectionKey,
+  type WritableComputedRef,
+} from 'vue'
+
+// A command edits the same key as both practice tabs. Let its editor own the rules.
+export type SetKey = (name: string, value: string) => void
+export const registerKeyEditor: InjectionKey<(set: SetKey) => void> = Symbol('keyEditor')
 
 // Validation rule types
 type ValidationRule<T> = (value: T) => string | null
@@ -60,6 +72,20 @@ export function useCipherKey<T extends Record<string, any>>( // eslint-disable-l
 
     return errors
   }
+
+  const register = inject(registerKeyEditor, null)
+  register?.((name, text) => {
+    if (!Object.prototype.hasOwnProperty.call(validationRules, name) || text === undefined) {
+      throw Error('Unknown key or missing value')
+    }
+    const value = typeof props.cipherKey[name] === 'number' ? Number(text) : text
+    if (typeof value === 'number' && (!Number.isInteger(value) || !text.trim())) {
+      throw Error('Enter a whole number')
+    }
+    const errors = validateProperty(name, value as T[keyof T])
+    if (errors.length) throw Error(errors.join(' '))
+    emit('update:cipherKey', { ...props.cipherKey, [name]: value })
+  })
 
   // Use watchEffect to automatically validate all properties when they change.
   // This handles both initial validation and re-validation if the prop object changes.
