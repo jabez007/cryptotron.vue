@@ -244,6 +244,95 @@ describe('workstation', () => {
     return { app, router, command, space, menu, visible, current }
   }
   const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  it('leaves modified browser shortcuts available in the sidebar', async () => {
+    const { app } = await navigation()
+    try {
+      const toggle = app.get('.hamburger-button')
+      for (const link of app.findAll<HTMLElement>('nav.nav-overlay a'))
+        link.element.scrollIntoView = vi.fn()
+      await toggle.trigger('click')
+      for (const modifier of ['ctrlKey', 'metaKey']) {
+        const find = new KeyboardEvent('keydown', { key: 'f', [modifier]: true, cancelable: true })
+        expect(toggle.element.dispatchEvent(find)).toBe(true)
+      }
+      await toggle.trigger('keydown', { key: 'm', altKey: true })
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('reserves Space for native controls and opens the leader from the card', async () => {
+    const { app, command } = await navigation()
+    try {
+      await command('open caesar')
+      const card = app.get('.current .cipher-content')
+      await card.trigger('keydown', { key: '2' })
+      for (const selector of ['summary', '.cipher-button', '.copy-button svg']) {
+        const event = new KeyboardEvent('keydown', { key: ' ', cancelable: true })
+        expect(card.get(selector).element.dispatchEvent(event)).toBe(true)
+        expect(app.find('.deck').exists()).toBe(false)
+      }
+      await card.trigger('keydown', { key: ' ' })
+      expect(app.find('.choices').exists()).toBe(true)
+    } finally {
+      app.unmount()
+    }
+  })
+  it('ignores IME confirmation until Enter is pressed after composition', async () => {
+    const { app, command, current } = await navigation()
+    try {
+      await command('open caesar')
+      await app.get('footer .tool').trigger('click')
+      const input = app.get('input[aria-label="command"]')
+      await input.setValue('rename 夜')
+      await input.trigger('keydown', { key: 'Enter', isComposing: true })
+      await flushPromises()
+      expect(app.find('.deck').exists()).toBe(true)
+      expect(current()).toBe('Caesar')
+      await input.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(current()).toBe('夜')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('allows native Enter on a focused result even if another is hovered', async () => {
+    const { app, router } = await navigation()
+    try {
+      const [first, second] = app.findAll<HTMLButtonElement>('.catalog .list button')
+      first.element.focus()
+      await second.trigger('pointerenter')
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      expect(first.element.dispatchEvent(enter)).toBe(true)
+      expect(router.currentRoute.value.path).toBe('/')
+      const search = app.get('input[type=search]')
+      await search.setValue('affine')
+      await search.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/affine')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('keeps shortcuts in the card after switching away from a focused button', async () => {
+    const { app, command } = await navigation()
+    try {
+      await command('open caesar')
+      const card = app.get('.current .cipher-content')
+      await card.trigger('keydown', { key: '2' })
+      const clear = card.get<HTMLButtonElement>('.tab-panel.active .secondary')
+      clear.element.focus()
+      await clear.trigger('keydown', { key: '3' })
+      expect(document.activeElement?.closest('[inert]')).toBeNull()
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'i', bubbles: true }),
+      )
+      await nextTick()
+      expect(document.activeElement).toBe(card.get('.tab-panel.active .cipher-textarea').element)
+    } finally {
+      app.unmount()
+    }
+  })
   it('warns before leaving only while unsaved cipher drafts exist', async () => {
     const { app, command, space } = await navigation()
     try {

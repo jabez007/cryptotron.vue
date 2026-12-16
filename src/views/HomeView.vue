@@ -50,7 +50,7 @@ function onKey(event: KeyboardEvent) {
     return
   }
   if (typing && !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return
-  if (event.key === 'Enter' && current.value && (typing || list.value?.contains(target as Node))) {
+  if (event.key === 'Enter' && current.value && (typing || target === event.currentTarget)) {
     event.preventDefault()
     router.push({ name: current.value.name })
     return
@@ -74,7 +74,7 @@ if (session) {
 }
 </script>
 <template>
-  <main class="library" @keydown="onKey">
+  <main class="library" tabindex="-1" data-autofocus @keydown="onKey">
     <div class="tools">
       <label
         ><kbd>/</kbd
@@ -113,7 +113,6 @@ if (session) {
             v-for="(item, i) in results"
             :key="item.id"
             :tabindex="i === index ? 0 : -1"
-            :data-autofocus="i === index ? '' : undefined"
             :aria-pressed="i === index"
             @focus="index = i"
             @pointerenter="index = i"

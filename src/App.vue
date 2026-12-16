@@ -343,26 +343,28 @@ const { deck, show, closeDeck, history, execute, shortcut } = useCommands(
   toggleCrt,
   focusPane,
 )
+function handleMenuKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' || (e.altKey && e.key === 'm')) closeMenu()
+  else if (e.key === 'Enter')
+    document.querySelector<HTMLElement>('nav.nav-overlay a.keyboard-selected')?.click()
+  else {
+    const key = e.key === 'Tab' ? (e.shiftKey ? 'k' : 'j') : e.key
+    menuSelectedIndex.value = move(key, menuSelectedIndex.value, menuItems.value.length)
+  }
+}
 function handleGlobalKeydown(e: KeyboardEvent) {
   if (
     e.defaultPrevented ||
+    e.ctrlKey ||
+    e.metaKey ||
     !(e.target instanceof HTMLElement) ||
     e.isComposing ||
     document.querySelector('dialog[open]')
   )
     return
-  if (menuOpen.value) {
-    if (e.key === 'Escape' || (e.altKey && e.key === 'm')) closeMenu()
-    else if (e.key === 'Enter')
-      document.querySelector<HTMLElement>('nav.nav-overlay a.keyboard-selected')?.click()
-    else if (e.key === 'Tab')
-      menuSelectedIndex.value = move(
-        e.shiftKey ? 'k' : 'j',
-        menuSelectedIndex.value,
-        menuItems.value.length,
-      )
-    else menuSelectedIndex.value = move(e.key, menuSelectedIndex.value, menuItems.value.length)
-  } else if (e.target.matches('input,select,textarea,[contenteditable=true]')) return
+  if (menuOpen.value) handleMenuKey(e)
+  else if (e.target.matches('input,select,textarea,[contenteditable=true]')) return
+  else if (e.key === ' ' && e.target.closest('button,summary')) return
   else if (e.altKey && e.key === 'm') toggleMenu()
   else if (!shortcut(e)) return
   e.preventDefault()

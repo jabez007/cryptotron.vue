@@ -23,6 +23,7 @@ const active = computed(() =>
 const canCreate = computed(() =>
   library.some((item) => item.id === technique(props.workspace.active)),
 )
+const isKeyMenu = computed(() => props.page === 'leader' || props.page === 'window')
 const leaderChoices = computed(() =>
   props.page === 'window' ? windowChoices(props.workspace) : leader(props.workspace),
 )
@@ -102,8 +103,8 @@ function run(text: string) {
   if (text) emit('execute', props.page === 'search' ? 'open ' + text : text)
 }
 function handleKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return
-  if (props.page === 'leader' || props.page === 'window') {
+  if (e.isComposing || e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return
+  if (isKeyMenu.value) {
     if (runLeader(e.key)) e.preventDefault()
   } else if (props.page === 'sessions') {
     if (moveSession(e)) e.preventDefault()
@@ -149,7 +150,7 @@ function handleInputKey(e: KeyboardEvent) {
         <h2>{{ page === 'leader' ? 'Space' : page }}</h2>
         <button class="tool" @click="emit('close')">Esc</button>
       </header>
-      <div v-if="page === 'leader' || page === 'window'" class="choices">
+      <div v-if="isKeyMenu" class="choices">
         <button
           v-for="choice in leaderChoices"
           :key="choice.command"

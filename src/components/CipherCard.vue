@@ -266,6 +266,11 @@ const getPanel = (tabId: string) => {
 }
 
 const switchTab = (tab: string) => {
+  if (
+    tab !== cipherActiveTab.value &&
+    getPanel(cipherActiveTab.value)?.contains(document.activeElement)
+  )
+    root.value?.focus({ preventScroll: true })
   cipherActiveTab.value = tab
 }
 

@@ -30,7 +30,7 @@ shortcuts for the active tool and mode.
 | `gg`, `G`, `Enter` | Jump to the first item, jump to the last item, or open the selection |
 | `/` | Search the library or find another cipher |
 | `Alt+h`, `Alt+b`, `Alt+m`, `Alt+t` | Go home, open the builder, toggle the sidebar, or toggle CRT effects |
-| `Space` | Show the prefix menu. On touchscreens, tap the mode in the footer |
+| `Space` | Show the prefix menu. On a focused button or key summary, activate that control instead. On touchscreens, tap the mode in the footer |
 | `Space h`, `Space l` | Focus the previous or next pane in the split |
 | `Space p`, `Space n` | Switch to the previous or next session in the top bar |
 | `Space 1` through `Space 9` | Jump to a session by its number |
