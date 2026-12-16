@@ -120,6 +120,33 @@ describe('workstation', () => {
       app.unmount()
     }
   })
+  it.each(['telestic', 'compound'])(
+    'restores the exact %s cover until the user changes mode',
+    async (mode) => {
+      const coverText = 'Custom A\nCustom B'
+      localStorage.setItem(
+        'cryptotron.sessions.v1',
+        JSON.stringify({
+          acrostic: { tab: 'encrypt', encrypt: 'ab', key: { mode, coverText } },
+        }),
+      )
+      const { app, command } = await navigation()
+      try {
+        await command('open acrostic')
+        const cover = app.get<HTMLTextAreaElement>('.current .configuration textarea')
+        expect(cover.element.value).toBe(coverText)
+        expect(readDrafts()?.acrostic.key).toEqual({ mode, coverText })
+        await app.get('.current .cipher-content').trigger('keydown', { key: 'm' })
+        expect(cover.element.value).not.toBe(coverText)
+        expect(cover.element.value).not.toBe('')
+        await cover.setValue(coverText)
+        await app.get('.current .configuration [role=radio][aria-checked=false]').trigger('click')
+        expect(cover.element.value).not.toBe(coverText)
+      } finally {
+        app.unmount()
+      }
+    },
+  )
   it('keeps theme and CRT controls working when storage is blocked', async () => {
     const blocked = () => {
       throw new DOMException('Storage blocked', 'SecurityError')
