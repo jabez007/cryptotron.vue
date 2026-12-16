@@ -5,6 +5,7 @@ import CipherCard from '@/components/CipherCard.vue'
 import CipherOutput from '@/components/CipherOutput.vue'
 import Affine from '@/views/AffineView.vue'
 import Polybius from '@/views/PolybiusView.vue'
+import Bacon from '@/views/BaconView.vue'
 import KeyCaesar from '@/components/keys/KeyCaesar.vue'
 import CipherTransformation from '@/components/CipherTransformation.vue'
 import { vigenere } from '@jabez007/cryptotron.js/lite'
@@ -201,6 +202,50 @@ it('selects the result for legacy copy and removes the temporary field', async (
   expect(copy).toHaveReturnedWith(true)
   expect(document.querySelector('textarea')).toBeNull()
   expect(view.text()).toContain('Copied!')
+  view.unmount()
+})
+
+it('does not indicate success when the fallback rejects copy', async () => {
+  const copy = fallbackClipboard()
+  copy.mockReturnValue(false)
+  const view = mount(CipherOutput, { props: { label: 'Output', text: 'RESULT' } })
+  await view.get('.copy-button').trigger('click')
+  await flushPromises()
+  expect(copy).toHaveBeenCalledWith('copy')
+  expect(view.text()).not.toContain('Copied!')
+  expect(view.text()).toContain('Copy failed')
+  view.unmount()
+})
+
+it('only exports Bacon carriers while the preview is valid', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  vi.stubGlobal('isSecureContext', true)
+  const view = mount(Bacon)
+  const press = (key: string) => view.get('.cipher-content').trigger('keydown', { key })
+  await press('2')
+  const message = view.get('.cipher-textarea')
+  const cover = view.get('.configuration textarea')
+  const copy = view.get<HTMLButtonElement>('.copy-button')
+  await message.setValue('a')
+  await cover.setValue('ABCDE')
+  await press('e')
+  await copy.trigger('click')
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining('data-bacon-carriers="5"'))
+  await cover.setValue('FGHIJ')
+  expect(copy.element.disabled).toBe(true)
+  await press('y')
+  expect(writeText).toHaveBeenCalledTimes(1)
+  await press('m')
+  await press('e')
+  await press('y')
+  expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('BACON:CARRIERS=5'))
+  await message.setValue('b')
+  expect(copy.element.disabled).toBe(true)
+  await press('e')
+  expect(copy.element.disabled).toBe(false)
+  await press('x')
+  expect(copy.element.disabled).toBe(true)
   view.unmount()
 })
 

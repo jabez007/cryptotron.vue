@@ -67,8 +67,12 @@
                 </div>
 
                 <CipherFeedback
-                  :text="encryptError || props.encryptFeedback"
-                  :type="encryptError ? 'error' : props.encryptFeedbackType"
+                  :text="
+                    failedYank === 'encrypt' ? 'copy failed' : encryptError || props.encryptFeedback
+                  "
+                  :type="
+                    failedYank === 'encrypt' || encryptError ? 'error' : props.encryptFeedbackType
+                  "
                 />
               </div>
               <div class="pane result" tabindex="0" aria-label="Result">
@@ -124,8 +128,12 @@
                 </div>
 
                 <CipherFeedback
-                  :text="decryptError || props.decryptFeedback"
-                  :type="decryptError ? 'error' : props.decryptFeedbackType"
+                  :text="
+                    failedYank === 'decrypt' ? 'copy failed' : decryptError || props.decryptFeedback
+                  "
+                  :type="
+                    failedYank === 'decrypt' || decryptError ? 'error' : props.decryptFeedbackType
+                  "
                 />
               </div>
               <div class="pane result" tabindex="0" aria-label="Result">
@@ -163,6 +171,7 @@
 <script setup lang="ts">
 import { provide, watchEffect, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { PropType } from 'vue'
+import { copyText } from '@/utils/clipboard'
 import CipherOutput from './CipherOutput.vue'
 import CipherFeedback from './CipherFeedback.vue'
 import ScanLine from './ScanLine.vue'
@@ -451,35 +460,27 @@ const recovered = ref(false)
 const showYankedTooltip = ref(false)
 let crackTimer: ReturnType<typeof setTimeout> | null = null
 
-const yankOutput = () => {
+const failedYank = ref<string>()
+let yankTimer: ReturnType<typeof setTimeout>
+onUnmounted(() => clearTimeout(yankTimer))
+
+const yankOutput = async () => {
   if (cipherActiveTab.value === 'theory') return
+  const tab = cipherActiveTab.value
   const output =
-    cipherActiveTab.value === 'encrypt'
+    tab === 'encrypt'
       ? (props.encryptOutputOverride?.() ?? encryptOutput.value)
       : decryptOutput.value
   if (!output) return
 
-  navigator.clipboard
-    .writeText(output)
-    .then(() => {
-      showYankedTooltip.value = true
-      setTimeout(() => {
-        showYankedTooltip.value = false
-      }, 2000)
-    })
-    .catch((err) => {
-      console.error('Failed to copy text: ', err)
-      // Display error state temporarily
-      const originalError =
-        cipherActiveTab.value === 'encrypt' ? encryptError.value : decryptError.value
-      if (cipherActiveTab.value === 'encrypt') encryptError.value = 'copy failed'
-      else decryptError.value = 'copy failed'
-
-      setTimeout(() => {
-        if (cipherActiveTab.value === 'encrypt') encryptError.value = originalError
-        else decryptError.value = originalError
-      }, 2000)
-    })
+  const copied = await copyText(output)
+  clearTimeout(yankTimer)
+  showYankedTooltip.value = copied
+  failedYank.value = copied ? undefined : tab
+  yankTimer = setTimeout(() => {
+    showYankedTooltip.value = false
+    failedYank.value = undefined
+  }, 2000)
 }
 
 function cancelCrack() {

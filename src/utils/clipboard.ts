@@ -1,21 +1,24 @@
-export async function copyText(text: string) {
-  // Try modern clipboard API first
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text)
-  } else {
-    // Fallback for non-secure contexts
-    const textArea = document.createElement('textarea')
-    try {
-      textArea.value = text
-      textArea.style.position = 'fixed'
-      textArea.style.left = '-999999px'
-      textArea.style.top = '-999999px'
-      document.body.appendChild(textArea)
-      textArea.focus()
-      textArea.select()
-      document.execCommand('copy')
-    } finally {
-      textArea.remove()
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (window.isSecureContext && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
     }
+    // Plain HTTP on the LAN may only offer selection-based copy.
+    const previous = document.activeElement
+    const field = document.createElement('textarea')
+    try {
+      field.value = text
+      field.style.cssText = 'position:fixed;left:-9999px;top:0'
+      document.body.appendChild(field)
+      field.focus({ preventScroll: true })
+      field.select()
+      return document.execCommand('copy')
+    } finally {
+      field.remove()
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+    }
+  } catch {
+    return false
   }
 }

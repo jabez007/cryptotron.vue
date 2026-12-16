@@ -103,9 +103,10 @@ const extracted = computed(() => {
   }
 })
 
-const activeExport = computed(() =>
-  exportMode.value === 'html' ? toHtmlSnippet(preview.value) : toMarkdown(preview.value),
-)
+const activeExport = computed(() => {
+  if (!preview.value.some((item) => item.carriesBit)) return ''
+  return exportMode.value === 'html' ? toHtmlSnippet(preview.value) : toMarkdown(preview.value)
+})
 
 const toggleExportMode = () => {
   exportMode.value = exportMode.value === 'html' ? 'markdown' : 'html'

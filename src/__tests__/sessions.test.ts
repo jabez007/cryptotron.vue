@@ -73,6 +73,36 @@ describe('workstation', () => {
     expect(view.get<HTMLInputElement>('input[maxlength="5"]').element.value).toBe('12=34')
     view.unmount()
   })
+  it('supports :yank without navigator.clipboard and reports a failed copy', async () => {
+    const session = makeSession()
+    const view = mount(Caesar, {
+      attachTo: document.body,
+      global: { provide: { [sessionKey as symbol]: session } },
+    })
+    vi.stubGlobal('navigator', {})
+    const copy = vi.fn(() => false)
+    document.execCommand = copy
+    try {
+      await view.get('.cipher-textarea').setValue('HELLO')
+      session.run('encrypt')
+      await nextTick()
+      const card = view.get<HTMLElement>('.cipher-content')
+      card.element.focus()
+      session.run('yank')
+      await flushPromises()
+      expect(view.text()).toContain('copy failed')
+      expect(session.mode).not.toBe('Yanked')
+      copy.mockReturnValue(true)
+      session.run('yank')
+      await flushPromises()
+      expect(copy).toHaveBeenCalledTimes(2)
+      expect(session.mode).toBe('Yanked')
+      expect(document.activeElement).toBe(card.element)
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand')
+      view.unmount()
+    }
+  })
   it('keeps a live alphabet when a Caesar key change invalidates the result', async () => {
     const session = makeSession()
     const view = mount(Caesar, { global: { provide: { [sessionKey as symbol]: session } } })

@@ -12,7 +12,7 @@
         :class="[
           'copy-button',
           {
-            copied: showCopied,
+            copied: copied === true,
             disabled: !text,
           },
         ]"
@@ -20,7 +20,14 @@
       >
         <CyberIcon type="copy" size="18" />
       </button>
-      <div v-if="showCopied" class="copy-tooltip">Copied!</div>
+      <div
+        v-if="copied !== undefined"
+        role="status"
+        class="copy-tooltip"
+        :class="{ failed: !copied }"
+      >
+        {{ copied ? 'Copied!' : 'Copy failed' }}
+      </div>
     </div>
   </div>
 </template>
@@ -115,25 +122,17 @@ watch(
   { immediate: true },
 )
 
-// Copy text to clipboard
-const showCopied = ref(false)
+const copied = ref<boolean>()
+let copyTimer: ReturnType<typeof setTimeout>
+onUnmounted(() => clearTimeout(copyTimer))
 
 const handleCopy = async () => {
-  console.debug('Copying text')
-
   if (!props.text) return
-
-  try {
-    await copyText(props.text)
-    showCopied.value = true
-
-    // Hide tooltip after 2 seconds
-    setTimeout(() => {
-      showCopied.value = false
-    }, 2000)
-  } catch (err) {
-    console.error('Failed to copy text: ', err)
-  }
+  copied.value = await copyText(props.text)
+  clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    copied.value = undefined
+  }, 2000)
 }
 </script>
 
@@ -298,6 +297,10 @@ const handleCopy = async () => {
   letter-spacing: 1px;
   animation: tooltipFade 2s ease-in-out;
   z-index: 10;
+}
+
+.copy-tooltip.failed {
+  background: var(--cryptotron-neon-magenta);
 }
 
 @keyframes tooltipFade {
