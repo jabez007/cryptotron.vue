@@ -142,6 +142,19 @@ npm run dev
 npm run build
 ```
 
+### Fonts in the app and Vue library
+
+The standalone build serves Orbitron and Space Mono from its own assets.
+The Vue library embeds both fonts in `@jabez007/cryptotron.vue/style.css`.
+Import that stylesheet once in the host app. No separate font requests or
+Google Fonts connection are needed.
+
+The WOFF2 files in `src/assets/fonts` come from `@fontsource-variable/orbitron`
+and `@fontsource/space-mono`, both at version 5.3.1. Vite copies the original
+licenses from `public/licenses` to `dist/licenses` and `lib/licenses`.
+Run `npm run check:package` to verify the embedded fonts and licenses in the
+installed package.
+
 ### Linting
 ```sh
 npm run lint
