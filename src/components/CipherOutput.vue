@@ -27,6 +27,7 @@
 
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
+import { copyText } from '@/utils/clipboard'
 import CyberIcon from './icons/CyberIcon.vue'
 
 interface Props {
@@ -123,26 +124,7 @@ const handleCopy = async () => {
   if (!props.text) return
 
   try {
-    // Try modern clipboard API first
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(props.text)
-    } else {
-      // Fallback for non-secure contexts
-      const textArea = document.createElement('textarea')
-      try {
-        textArea.value = props.text
-        textArea.style.position = 'fixed'
-        textArea.style.left = '-999999px'
-        textArea.style.top = '-999999px'
-        document.body.appendChild(textArea)
-        textArea.focus()
-        textArea.select()
-        document.execCommand('copy')
-      } finally {
-        textArea.remove()
-      }
-    }
-
+    await copyText(props.text)
     showCopied.value = true
 
     // Hide tooltip after 2 seconds

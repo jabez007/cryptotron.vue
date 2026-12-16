@@ -1,6 +1,6 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import CipherCard from '@/components/CipherCard.vue'
 import CipherOutput from '@/components/CipherOutput.vue'
 import Affine from '@/views/AffineView.vue'
@@ -163,6 +163,44 @@ it.each([
   await view.get('[aria-keyshortcuts=n]').trigger('click')
   expect(view.get('.pair').text()).toBe('A → C')
   expect(view.get('.toolbar').text()).toContain('Key C')
+  view.unmount()
+})
+
+function fallbackClipboard() {
+  vi.stubGlobal('navigator', {})
+  const copy = vi.fn(() => true)
+  document.execCommand = copy
+  onTestFinished(() => {
+    Reflect.deleteProperty(document, 'execCommand')
+  })
+  return copy
+}
+
+it('copies the complete result using the available clipboard API', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  vi.stubGlobal('isSecureContext', true)
+  const view = mount(CipherOutput, { props: { label: 'Output', text: 'RESULT' } })
+  await view.get('.copy-button').trigger('click')
+  await flushPromises()
+  expect(writeText).toHaveBeenCalledWith('RESULT')
+  expect(view.text()).toContain('Copied!')
+  view.unmount()
+})
+
+it('selects the result for legacy copy and removes the temporary field', async () => {
+  const copy = fallbackClipboard()
+  copy.mockImplementation(() => {
+    const field = document.activeElement as HTMLTextAreaElement
+    return field.value.slice(field.selectionStart, field.selectionEnd) === 'RESULT'
+  })
+  const view = mount(CipherOutput, { props: { label: 'Output', text: 'RESULT' } })
+  await view.get('.copy-button').trigger('click')
+  await flushPromises()
+  expect(copy).toHaveBeenCalledWith('copy')
+  expect(copy).toHaveReturnedWith(true)
+  expect(document.querySelector('textarea')).toBeNull()
+  expect(view.text()).toContain('Copied!')
   view.unmount()
 })
 
