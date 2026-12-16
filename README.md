@@ -35,13 +35,15 @@ shortcuts for the active tool and mode.
 | `Space p`, `Space n` | Switch to the previous or next session in the top bar |
 | `Space 1` through `Space 9` | Jump to a session by its number |
 | `Space s` | Open the session picker. Use `j` and `k` to move, then Enter to switch |
+| `Space w` | Open the Window menu to move focus with `h`, `j`, `k`, or `l` |
 | `Space z` | Zoom or restore the current pane in a split |
 | `Esc` | Leave a field, dismiss a dialog, undo zoom, exit a split, or return home |
 | `:` | Open the command line. Use Tab to complete, ↑ to recall, and Enter to run |
 
-Some browsers use `Ctrl+w` to close the browser tab. Use the Space prefix
-for window navigation. If your browser passes `Ctrl+w` to the app, follow it
-with `h`, `j`, `k`, or `l`.
+Press Space, then `w`, then a direction. In a single cipher, `h` focuses the
+input, `k` the key summary, and `j` or `l` the result. In a split, `h` or `k`
+moves to the previous pane and `j` or `l` to the next. Esc cancels the menu.
+Avoid `Ctrl+w`. It can close the browser tab.
 
 ### Cipher pages
 

@@ -328,6 +328,17 @@ function edit(key: boolean) {
   })
 }
 
+function focusRegion(region = '') {
+  if (!['input', 'key', 'result'].includes(region)) throw Error('Choose input, key or result')
+  if (cipherActiveTab.value === 'theory') switchTab('encrypt')
+  const panel = getPanel(cipherActiveTab.value)
+  const selector =
+    region === 'key' ? 'summary' : region === 'input' ? '.cipher-textarea' : '.result'
+  const target = panel?.querySelector<HTMLElement>(selector)
+  if (!target) throw Error('This tab has no key controls')
+  nextTick(() => target.focus())
+}
+
 onMounted(() => {
   if (encryptInput.value) props.onEncryptInputChange?.(encryptInput.value)
   if (session?.draft.key) emit('update:cipherKey', session.draft.key)
@@ -534,6 +545,7 @@ provide(registerKeyEditor, (handler) => {
 })
 if (session) {
   session.run = (action, arg) => {
+    if (action === 'focus') return focusRegion(arg)
     if (action === 'set') {
       if (!arg || !setKey) throw Error('Choose a key field in the editor')
       const [name, value] = arg.split('=')

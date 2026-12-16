@@ -176,6 +176,14 @@ describe('workstation', () => {
       expect(current()).toBe('Caesar')
       await space('h')
       expect(current()).toBe('Vigenère')
+      await space('w')
+      await app.get('.choices').trigger('keydown', { key: 'k' })
+      await flushPromises()
+      expect(current()).toBe('Affine')
+      await space('w')
+      await app.get('.choices').trigger('keydown', { key: 'j' })
+      await flushPromises()
+      expect(current()).toBe('Vigenère')
       await space('n')
       expect(visible()).toEqual(["Bacon's encoding"])
       await space('p')
@@ -207,13 +215,39 @@ describe('workstation', () => {
       app.unmount()
     }
   })
+  it('focuses cipher controls through Space w and leaves Ctrl+w to the browser', async () => {
+    const { app, command, space } = await navigation()
+    try {
+      await command('open caesar')
+      const closeTab = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, cancelable: true })
+      expect(app.get('.current').element.dispatchEvent(closeTab)).toBe(true)
+      await app.get('.current').trigger('keydown', { key: '3' })
+      for (const [key, selector] of [
+        ['h', '.cipher-textarea'],
+        ['j', '.result'],
+        ['k', 'summary'],
+        ['l', '.result'],
+      ]) {
+        await space('w')
+        const choices = app.get('.choices')
+        await choices.trigger('keydown', { key: 'Shift' })
+        await choices.trigger('keydown', { key })
+        await flushPromises()
+        expect(document.activeElement).toBe(app.get('.tab-panel.active ' + selector).element)
+        if (key === 'h')
+          await app.get('.tab-panel.active textarea').trigger('keydown', { key: 'Escape' })
+      }
+    } finally {
+      app.unmount()
+    }
+  })
   it('switches panes with Space h/l and keeps Alt+h for Home', async () => {
     const { app, router, command, menu, visible } = await navigation()
     try {
       const windows = await menu()
       expect(windows.text()).toContain('Previous session')
       expect(windows.text()).toContain('Next session')
-      expect(windows.findAll('kbd').map((key) => key.text())).not.toContain('w')
+      expect(windows.text()).toContain('Window')
       await app.get('.deck header button').trigger('click')
 
       await command('split caesar')
@@ -226,7 +260,6 @@ describe('workstation', () => {
         ['l', 'Affine', 'LINEAR'],
       ]) {
         const choices = await menu()
-        await choices.trigger('keydown', { key: 'w' })
         expect(app.get('.choices').text()).toContain('Switch panes → ' + target)
         expect(
           choices

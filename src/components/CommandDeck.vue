@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { destinations, library, matches, movement } from '@/library'
-import { leader, themes, type Deck } from '@/commands'
+import { leader, themes, windowChoices, type Deck } from '@/commands'
 import { type createWorkspace, technique } from '@/workspace'
 import LabDialog from './LabDialog.vue'
 
@@ -23,7 +23,9 @@ const active = computed(() =>
 const canCreate = computed(() =>
   library.some((item) => item.id === technique(props.workspace.active)),
 )
-const leaderChoices = computed(() => leader(props.workspace))
+const leaderChoices = computed(() =>
+  props.page === 'window' ? windowChoices(props.workspace) : leader(props.workspace),
+)
 const sessionList = ref<HTMLElement>()
 const move = movement()
 function moveSession(e: KeyboardEvent) {
@@ -41,7 +43,7 @@ function moveSession(e: KeyboardEvent) {
 function runLeader(key: string) {
   const choice = leaderChoices.value.find((item) => item.keys.includes(key))
   if (choice) emit('execute', choice.command)
-  else if (/^[1-9]$/.test(key)) {
+  else if (props.page === 'leader' && /^[1-9]$/.test(key)) {
     const item = props.workspace.windows[Number(key) - 1]
     if (item) emit('switch', item.id)
   } else return false
@@ -101,7 +103,7 @@ function run(text: string) {
 }
 function handleKey(e: KeyboardEvent) {
   if (e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return
-  if (props.page === 'leader') {
+  if (props.page === 'leader' || props.page === 'window') {
     if (runLeader(e.key)) e.preventDefault()
   } else if (props.page === 'sessions') {
     if (moveSession(e)) e.preventDefault()
@@ -147,7 +149,7 @@ function handleInputKey(e: KeyboardEvent) {
         <h2>{{ page === 'leader' ? 'Space' : page }}</h2>
         <button class="tool" @click="emit('close')">Esc</button>
       </header>
-      <div v-if="page === 'leader'" class="choices">
+      <div v-if="page === 'leader' || page === 'window'" class="choices">
         <button
           v-for="choice in leaderChoices"
           :key="choice.command"
@@ -165,7 +167,7 @@ function handleInputKey(e: KeyboardEvent) {
             >{{ choice.label }}<strong v-if="choice.target"> → {{ choice.target }}</strong></span
           >
         </button>
-        <div class="jumps" v-if="workspace.windows.length">
+        <div class="jumps" v-if="page === 'leader' && workspace.windows.length">
           Jump to session
           <button
             v-for="(item, i) in workspace.windows.slice(0, 9)"
@@ -202,6 +204,7 @@ function handleInputKey(e: KeyboardEvent) {
         <p><kbd>Alt+h</kbd> Home · <kbd>Alt+m</kbd> Menu</p>
         <p><kbd>Alt+b</kbd> Builder · <kbd>Alt+t</kbd> Toggle CRT</p>
         <p><kbd>Space h / l</kbd> Previous / next pane</p>
+        <p><kbd>Space w</kbd> Window menu · <kbd>h j k l</kbd> Move focus</p>
         <p><kbd>Space p / n</kbd> Previous / next session</p>
         <p><kbd>Space 1–9</kbd> Jump to session · <kbd>Space s</kbd> Pick session</p>
         <p v-if="canCreate">

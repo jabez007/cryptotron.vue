@@ -2,7 +2,7 @@ import { nextTick, ref } from 'vue'
 import { destinations, library, normalize } from './library'
 import { adjacent, type createWorkspace, nextWindow, technique } from './workspace'
 
-export type Deck = 'help' | 'leader' | 'sessions' | 'command' | 'search'
+export type Deck = 'help' | 'leader' | 'window' | 'sessions' | 'command' | 'search'
 interface LeaderChoice {
   keys: string[]
   command: string
@@ -15,6 +15,7 @@ export function leader({ active, panes, zoom }: ReturnType<typeof createWorkspac
     { keys: ['p'], command: 'previous', label: 'Previous session' },
     { keys: ['n'], command: 'next', label: 'Next session' },
     { keys: ['s'], command: 'sessions', label: 'Pick session' },
+    { keys: ['w'], command: 'window', label: 'Window' },
     { keys: ['c', '/'], command: 'search', label: 'Find cipher' },
     { keys: ['b'], command: 'builder', label: 'Chain builder' },
     { keys: ['t'], command: 'crt', label: 'Toggle CRT' },
@@ -38,6 +39,31 @@ export function leader({ active, panes, zoom }: ReturnType<typeof createWorkspac
     choices.push({ keys: ['z'], command: 'zoom', label: zoom ? 'Restore split' : 'Zoom pane' })
   }
   return choices
+}
+
+export function windowChoices({
+  active,
+  split,
+}: ReturnType<typeof createWorkspace>): LeaderChoice[] {
+  if (!split && library.some((item) => item.id === technique(active))) {
+    return [
+      { keys: ['h'], command: 'focus input', label: 'Input' },
+      { keys: ['j', 'l'], command: 'focus result', label: 'Result' },
+      { keys: ['k'], command: 'focus key', label: 'Key summary' },
+    ]
+  }
+  return [
+    {
+      keys: ['h', 'k'],
+      command: split ? 'previous-pane' : 'previous',
+      label: split ? 'Previous pane' : 'Previous session',
+    },
+    {
+      keys: ['j', 'l'],
+      command: split ? 'next-pane' : 'next',
+      label: split ? 'Next pane' : 'Next session',
+    },
+  ]
 }
 export const themes = ['cyber', 'phosphor', 'amber', 'ice', 'ghost']
 
@@ -120,6 +146,12 @@ export function useCommands(
       throw Error('Choose a unique session name')
     current.label = label
   }
+  function runSession(id: string, action: string, arg: string) {
+    const session = workspace.sessions.find((item) => item.id === id)
+    if (!session || ['home', 'about', 'intercepts'].includes(id)) throw Error('Open a cipher first')
+    session.run(action, arg)
+    if (action !== 'focus') focusPane()
+  }
   async function execute(line: string) {
     const text = line.trim().replace(/^:/, '')
     const [action, ...args] = text.split(/\s+/)
@@ -147,49 +179,28 @@ export function useCommands(
         workspace.zoom = !workspace.zoom
       } else if (['next', 'previous', 'next-pane', 'previous-pane'].includes(action))
         await cycle(action.startsWith('next') ? 1 : -1, action.endsWith('-pane'))
-      else if (action === 'help' || action === 'sessions' || action === 'search') show(action)
-      else if (['set', 'encrypt', 'decrypt', 'crack', 'clear', 'yank'].includes(action)) {
-        const session = workspace.sessions.find((s) => s.id === original)
-        if (!session || ['home', 'about', 'intercepts'].includes(original))
-          throw Error('Open a cipher first')
-        session.run(action, arg)
-        focusPane()
-      } else throw Error('Unknown command. Press ? for help.')
+      else if (
+        action === 'window' ||
+        action === 'help' ||
+        action === 'sessions' ||
+        action === 'search'
+      )
+        show(action)
+      else if (['focus', 'set', 'encrypt', 'decrypt', 'crack', 'clear', 'yank'].includes(action))
+        runSession(original, action, arg)
+      else throw Error('Unknown command. Press ? for help.')
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Command failed')
     }
   }
-  let windowKey = 0
-  function movePane(key: string) {
-    const pane = document.querySelector('.session-pane.current .tab-panel.active')
-    if (!pane || workspace.split) {
-      cycle('hk'.includes(key) ? -1 : 1, workspace.split)
-      return
-    }
-    const selectors: Record<string, string> = {
-      h: '.cipher-textarea',
-      j: '.result',
-      k: 'summary',
-      l: '.result',
-    }
-    pane.querySelector<HTMLElement>(selectors[key])?.focus()
-  }
   function shortcut(e: KeyboardEvent) {
-    if (e.metaKey) return false
+    if (e.metaKey || e.ctrlKey) return false
     const key = e.key
     if (e.altKey) {
       if (key === 'h') open('home')
       else if (key === 'b') open('builder')
       else if (key === 't') toggleCrt()
       else return false
-    } else if (e.ctrlKey) {
-      if (key !== 'w') return false
-      windowKey = Date.now() + 2500
-      notify('Window · h j k l')
-    } else if (windowKey > Date.now()) {
-      windowKey = 0
-      notify('')
-      if ('hjkl'.includes(key)) movePane(key)
     } else if (key === 'Escape') {
       if (workspace.zoom) workspace.zoom = false
       else if (workspace.split) workspace.splitIds = []
