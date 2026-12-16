@@ -77,18 +77,22 @@ export function readSetting(name: string) {
   }
 }
 
+function reportSaveFailure(workspace: ReturnType<typeof createWorkspace>) {
+  workspace.notice = 'Browser storage unavailable. Changes are in memory only.'
+  return false
+}
+
 export function writeSetting(
   workspace: ReturnType<typeof createWorkspace>,
   name: string,
-  value: string | Record<string, SavedDraft> | null,
+  value: string | null,
 ) {
   try {
     if (value === null) localStorage.removeItem(name)
-    else localStorage.setItem(name, typeof value === 'string' ? value : JSON.stringify(value))
+    else localStorage.setItem(name, value)
     return true
   } catch {
-    workspace.notice = 'Browser storage unavailable. Changes are in memory only.'
-    return false
+    return reportSaveFailure(workspace)
   }
 }
 
@@ -128,5 +132,9 @@ export function saveDrafts(workspace: ReturnType<typeof createWorkspace>) {
   for (const session of workspace.windows) {
     drafts[session.id] = { ...session.draft, label: session.label, lastUsed: session.lastUsed }
   }
-  return writeSetting(workspace, storageKey, drafts)
+  try {
+    return writeSetting(workspace, storageKey, JSON.stringify(drafts))
+  } catch {
+    return reportSaveFailure(workspace)
+  }
 }

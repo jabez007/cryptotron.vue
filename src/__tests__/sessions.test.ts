@@ -89,6 +89,19 @@ describe('workstation', () => {
     saveDrafts(workspace)
     expect(readDrafts()).toBeNull()
   })
+  it('keeps the last saved draft when a key cannot be serialized', () => {
+    const workspace = createWorkspace()
+    const session = makeSession()
+    workspace.sessions.push(session)
+    workspace.remember = true
+    session.draft = { encrypt: 'HELLO' }
+    expect(saveDrafts(workspace)).toBe(true)
+
+    session.draft = { encrypt: 'WORLD', key: { shift: BigInt(3) } }
+    expect(saveDrafts(workspace)).toBe(false)
+    expect(workspace.notice).toContain('in memory only')
+    expect(readDrafts()?.caesar.encrypt).toBe('HELLO')
+  })
   it.each([null, 'shift=7', 7, [], false])('rejects a non-object draft key %j', (key) => {
     localStorage.setItem('cryptotron.sessions.v1', JSON.stringify({ caesar: { key } }))
     expect(readDrafts()).toBeNull()
