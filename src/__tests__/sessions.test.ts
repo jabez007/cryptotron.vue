@@ -171,7 +171,10 @@ describe('workstation', () => {
     await router.push('/')
     const app = mount(App, {
       attachTo: document.body,
-      global: { plugins: [router], stubs: { LabDialog: { template: '<div><slot /></div>' } } },
+      global: {
+        plugins: [router],
+        stubs: { LabDialog: { template: '<div><slot /></div>' }, VueFlow: true },
+      },
     })
     const command = async (text: string) => {
       await app.get('footer .tool').trigger('click')
@@ -200,6 +203,64 @@ describe('workstation', () => {
     const current = () => app.get('.current').attributes('aria-label')
     return { app, router, command, space, menu, visible, current }
   }
+  const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  it('warns before leaving only while unsaved cipher drafts exist', async () => {
+    const { app, command, space } = await navigation()
+    try {
+      await command('open caesar')
+      await app.get('.current .cipher-content').trigger('keydown', { key: '2' })
+      expect(canLeave()).toBe(true)
+      const field = app.get('.current textarea')
+      await field.setValue('HELLO')
+      expect(canLeave()).toBe(false)
+      await field.setValue('')
+      expect(canLeave()).toBe(true)
+      await app.get('.current input[type=number]').setValue('7')
+      expect(canLeave()).toBe(false)
+      await command('open affine')
+      expect(canLeave()).toBe(false)
+      await space('s')
+      const remember = app.get('input[type=checkbox]')
+      await remember.setValue(true)
+      expect(canLeave()).toBe(true)
+      await remember.setValue(false)
+      expect(canLeave()).toBe(false)
+    } finally {
+      app.unmount()
+    }
+    expect(canLeave()).toBe(true)
+  })
+  it('warns before leaving when a session save fails', async () => {
+    const { app, command, space } = await navigation()
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    })
+    try {
+      await command('open caesar')
+      await app.get('.current textarea').setValue('HELLO')
+      await space('s')
+      await app.get('input[type=checkbox]').setValue(true)
+      expect(canLeave()).toBe(false)
+    } finally {
+      write.mockRestore()
+      app.unmount()
+    }
+  })
+  it('warns before leaving an edited chain until the edit is undone', async () => {
+    const { app, command } = await navigation()
+    try {
+      await command('open builder')
+      const builder = app.get('.current main')
+      expect(canLeave()).toBe(true)
+      await builder.trigger('keydown', { key: 'd' })
+      await builder.trigger('keydown', { key: 'd' })
+      expect(canLeave()).toBe(false)
+      await builder.trigger('keydown', { key: 'u' })
+      expect(canLeave()).toBe(true)
+    } finally {
+      app.unmount()
+    }
+  })
   it('keeps pane movement separate from numbered session navigation', async () => {
     const { app, command, space, visible, current } = await navigation()
     try {

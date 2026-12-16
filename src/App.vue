@@ -173,6 +173,7 @@ watch(
 )
 const drafts = readDrafts()
 workspace.remember = !!drafts
+const draftsSaved = ref(!!drafts)
 for (const [id, { label, lastUsed, ...draft }] of Object.entries(drafts ?? {})) {
   const entry = destinations.find((item) => item.name === 'cryptotron-' + technique(id))
   if (entry && technique(id) !== 'home' && /^[a-z-]+(~[1-9]\d*)?$/.test(id))
@@ -192,8 +193,26 @@ watch(
     workspace.remember
       ? workspace.sessions.map((item) => [item.id, item.label, item.lastUsed, item.draft])
       : null,
-  () => saveDrafts(workspace),
+  () => {
+    draftsSaved.value = saveDrafts(workspace) && workspace.remember
+  },
   { deep: true },
+)
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault()
+  event.returnValue = true
+}
+watch(
+  () =>
+    !draftsSaved.value &&
+    workspace.windows.some(
+      ({ draft }) => draft.encrypt || draft.decrypt || draft.key || draft.graph,
+    ),
+  (unsaved, _, onCleanup) => {
+    if (!unsaved) return
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    onCleanup(() => window.removeEventListener('beforeunload', warnBeforeUnload))
+  },
 )
 const active = computed(() => workspace.sessions.find((item) => item.id === workspace.active))
 const sessionBar = ref<HTMLElement>()

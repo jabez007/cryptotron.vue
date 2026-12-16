@@ -111,7 +111,11 @@ Press `Space s` to switch, rename, or close sessions. **New** opens another
 session for the active cipher. Closing a session renumbers the remaining
 sessions. The library shows the four most recently used sessions first.
 
-By default, reloading clears drafts. **Restore open sessions** in
+By default, reloading clears drafts. If you have unsaved text, key changes,
+or chain edits, CryptoTron asks the browser to warn you before closing or
+reloading the tab. Your browser may suppress the warning.
+
+**Restore open sessions** in
 `:sessions` saves names, last-used times, inputs, keys, and chains in plain
 text in browser storage.
 Use only practice data. Turn off restoration to remove the saved drafts.

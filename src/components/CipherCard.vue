@@ -544,6 +544,7 @@ provide(registerKeyEditor, (handler) => {
   setKey = handler
 })
 if (session) {
+  const defaultKey = { ...props.cipherKey }
   session.run = (action, arg) => {
     if (action === 'focus') return focusRegion(arg)
     if (action === 'set') {
@@ -592,11 +593,14 @@ if (session) {
   watch(
     [cipherActiveTab, encryptInput, decryptInput, () => props.cipherKey],
     () => {
+      const keyChanged = Object.keys(defaultKey).some(
+        (name) => props.cipherKey[name] !== defaultKey[name],
+      )
       session.draft = {
         tab: cipherActiveTab.value,
         encrypt: encryptInput.value,
         decrypt: decryptInput.value,
-        key: props.cipherKey,
+        key: keyChanged || encryptInput.value || decryptInput.value ? props.cipherKey : undefined,
       }
     },
     { deep: true },

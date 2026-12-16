@@ -256,10 +256,13 @@ if (session) {
             .filter(Boolean)
             .join('   ')
   })
+  const defaultGraph = serialize(graph.value)
   if (session.draft.graph) attempt(() => replace(deserialize(session.draft.graph!), false))
   watch(
     [message, () => serialize(graph.value)],
-    ([encrypt, graph]) => (session.draft = { encrypt, graph }),
+    ([encrypt, graph]) => {
+      session.draft = { encrypt, graph: encrypt || graph !== defaultGraph ? graph : undefined }
+    },
     { immediate: true },
   )
 }
