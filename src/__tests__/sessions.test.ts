@@ -25,8 +25,8 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
 })
 afterEach(() => {
-  localStorage.clear()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 describe('workstation', () => {
@@ -88,6 +88,44 @@ describe('workstation', () => {
     workspace.remember = false
     saveDrafts(workspace)
     expect(readDrafts()).toBeNull()
+  })
+  it.each([null, 'shift=7', 7, [], false])('rejects a non-object draft key %j', (key) => {
+    localStorage.setItem('cryptotron.sessions.v1', JSON.stringify({ caesar: { key } }))
+    expect(readDrafts()).toBeNull()
+  })
+  it('restores a partial Affine key over current defaults', async () => {
+    localStorage.setItem(
+      'cryptotron.sessions.v1',
+      JSON.stringify({ affine: { tab: 'encrypt', key: { alpha: 5 } } }),
+    )
+    const { app, command } = await navigation()
+    try {
+      await command('open affine')
+      expect(app.get<HTMLSelectElement>('.current select').element.value).toBe('5')
+      expect(app.get<HTMLInputElement>('.current input[type=number]').element.value).toBe('1')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('keeps theme and CRT controls working when storage is blocked', async () => {
+    const blocked = () => {
+      throw new DOMException('Storage blocked', 'SecurityError')
+    }
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked })
+    const { app } = await navigation()
+    try {
+      expect(app.get('.cryptotron-app').attributes('data-theme')).toBe('cyber')
+      await app.get('.crt-toggle-btn').trigger('click')
+      expect(app.find('.crt-overlay').exists()).toBe(false)
+      await app.get('footer .tool').trigger('click')
+      const input = app.get('input[aria-label="command"]')
+      await input.setValue('theme amber')
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(app.get('.cryptotron-app').attributes('data-theme')).toBe('amber')
+      expect(app.get('[role=status]').text()).toContain('Browser storage unavailable')
+    } finally {
+      app.unmount()
+    }
   })
   it('restores drafts stored before windows had names', async () => {
     localStorage.setItem(

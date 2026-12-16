@@ -69,42 +69,64 @@ export function nextWindow(sessions: Session[], type: string) {
 type SavedDraft = Draft & { label?: string; lastUsed?: number }
 
 const storageKey = 'cryptotron.sessions.v1'
+export function readSetting(name: string) {
+  try {
+    return localStorage.getItem(name)
+  } catch {
+    return null
+  }
+}
+
+export function writeSetting(
+  workspace: ReturnType<typeof createWorkspace>,
+  name: string,
+  value: string | Record<string, SavedDraft> | null,
+) {
+  try {
+    if (value === null) localStorage.removeItem(name)
+    else localStorage.setItem(name, typeof value === 'string' ? value : JSON.stringify(value))
+    return true
+  } catch {
+    workspace.notice = 'Browser storage unavailable. Changes are in memory only.'
+    return false
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isDraft(value: unknown): value is SavedDraft {
+  if (!isRecord(value)) return false
+  const { key, tab, lastUsed, label, encrypt, decrypt, graph } = value
+  return (
+    (key === undefined || isRecord(key)) &&
+    (tab === undefined || tab === 'theory' || tab === 'encrypt' || tab === 'decrypt') &&
+    (lastUsed === undefined || Number.isFinite(lastUsed)) &&
+    [label, encrypt, decrypt, graph].every(
+      (field) => field === undefined || typeof field === 'string',
+    )
+  )
+}
+
+function isDraftMap(value: unknown): value is Record<string, SavedDraft> {
+  return isRecord(value) && Object.values(value).every(isDraft)
+}
+
 export function readDrafts(): Record<string, SavedDraft> | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null
-    for (const draft of Object.values(saved) as SavedDraft[]) {
-      if (
-        !draft ||
-        typeof draft !== 'object' ||
-        (draft.label !== undefined && typeof draft.label !== 'string') ||
-        (draft.lastUsed !== undefined && !Number.isFinite(draft.lastUsed)) ||
-        [draft.encrypt, draft.decrypt, draft.graph].some(
-          (value) => value !== undefined && typeof value !== 'string',
-        )
-      )
-        return null
-      if (draft.tab && !['theory', 'encrypt', 'decrypt'].includes(draft.tab)) return null
-    }
-    return saved
+    const saved: unknown = JSON.parse(readSetting(storageKey) ?? 'null')
+    return isDraftMap(saved) ? saved : null
   } catch {
     return null
   }
 }
 
 export function saveDrafts(workspace: ReturnType<typeof createWorkspace>) {
-  try {
-    if (!workspace.remember) {
-      localStorage.removeItem(storageKey)
-      return
-    }
-    const drafts: Record<string, SavedDraft> = {}
-    for (const session of workspace.sessions) {
-      if (session.id !== 'home')
-        drafts[session.id] = { ...session.draft, label: session.label, lastUsed: session.lastUsed }
-    }
-    localStorage.setItem(storageKey, JSON.stringify(drafts))
-  } catch {
-    workspace.notice = 'Browser storage unavailable. Changes are in memory only.'
+  if (!workspace.remember) return writeSetting(workspace, storageKey, null)
+  const drafts: Record<string, SavedDraft> = {}
+  for (const session of workspace.windows) {
+    drafts[session.id] = { ...session.draft, label: session.label, lastUsed: session.lastUsed }
   }
+  return writeSetting(workspace, storageKey, drafts)
 }

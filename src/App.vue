@@ -149,7 +149,9 @@ import {
   adjacent,
   createWorkspace,
   readDrafts,
+  readSetting,
   saveDrafts,
+  writeSetting,
   workspaceKey,
   technique,
   windowRoute,
@@ -163,11 +165,11 @@ const router = useRouter()
 const route = useRoute()
 const workspace = createWorkspace()
 provide(workspaceKey, workspace)
-const savedTheme = localStorage.getItem('cryptotron.theme')
+const savedTheme = readSetting('cryptotron.theme')
 if (savedTheme && themes.includes(savedTheme)) workspace.theme = savedTheme
 watch(
   () => workspace.theme,
-  (name) => localStorage.setItem('cryptotron.theme', name),
+  (name) => writeSetting(workspace, 'cryptotron.theme', name),
 )
 const drafts = readDrafts()
 workspace.remember = !!drafts
@@ -210,10 +212,10 @@ watch(
   },
   { flush: 'post' },
 )
-const isCrtEnabled = ref(localStorage.getItem('crt-enabled') !== 'false')
+const isCrtEnabled = ref(readSetting('crt-enabled') !== 'false')
 function toggleCrt() {
   isCrtEnabled.value = !isCrtEnabled.value
-  localStorage.setItem('crt-enabled', String(isCrtEnabled.value))
+  writeSetting(workspace, 'crt-enabled', String(isCrtEnabled.value))
 }
 const menuOpen = ref(false)
 const menuSelectedIndex = ref(0)

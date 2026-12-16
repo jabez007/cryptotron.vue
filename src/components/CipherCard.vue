@@ -341,7 +341,7 @@ function focusRegion(region = '') {
 
 onMounted(() => {
   if (encryptInput.value) props.onEncryptInputChange?.(encryptInput.value)
-  if (session?.draft.key) emit('update:cipherKey', session.draft.key)
+  if (session?.draft.key) emit('update:cipherKey', { ...props.cipherKey, ...session.draft.key })
 })
 
 onUnmounted(() => {
