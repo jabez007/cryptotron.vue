@@ -31,8 +31,10 @@ shortcuts for the active tool and mode.
 | `/` | Search the library or find another cipher |
 | `Alt+h`, `Alt+b`, `Alt+m`, `Alt+t` | Go home, open the builder, toggle the sidebar, or toggle CRT effects |
 | `Space` | Show the prefix menu. On touchscreens, tap the mode in the footer |
-| `Space s`, `Space w` | Manage sessions or switch to the next window |
-| `Space h`, `Space l` | Switch between panes or cycle through sessions |
+| `Space h`, `Space l` | Focus the previous or next pane in the split |
+| `Space p`, `Space n` | Switch to the previous or next session in the top bar |
+| `Space 1` through `Space 9` | Jump to a session by its number |
+| `Space s` | Open the session picker. Use `j` and `k` to move, then Enter to switch |
 | `Space z` | Zoom or restore the current pane in a split |
 | `Esc` | Leave a field, dismiss a dialog, undo zoom, exit a split, or return home |
 | `:` | Open the command line. Use Tab to complete, ↑ to recall, and Enter to run |
@@ -81,19 +83,31 @@ the chain in reverse. A chain can end with one steganography node.
 
 - `:open caesar` opens Caesar. `:set shift=3` changes its key.
 - `:encrypt`, `:decrypt`, `:clear`, and `:yank` act on the active session.
-- `:new` starts a fresh window for the current cipher. Use `:new caesar`
+- `:new` starts a fresh session for the current cipher. Use `:new caesar`
   to choose a cipher.
 - `:rename Night shift` names the active session. Return with `:open Night shift`.
-- `:split vigenere` shows Vigenère alongside the current session. Use
-  `:split caesar` from the original Caesar window to compare two independent
-  experiments.
+- `:split vigenere` adds Vigenère to the split. Run `:split caesar` while
+  Caesar is active to compare two independent experiments.
 - `:chain caesar | rail-fence` replaces the current graph. Undo restores it.
 - `:theme amber` changes the palette. Other themes are `cyber`, `phosphor`, `ice`, and `ghost`.
 - `:help` opens the shortcut guide.
 
+### Sessions and panes
+
+Each numbered session keeps its own work. A split shows several sessions
+as panes. From Home, run `:split caesar`, `:split affine`, then
+`:split vigenere`. Home stays out of the split, so you now have three panes.
+Press Space, release it, then press `h` or `l` to move between them.
+
+Use `Space p` and `Space n` to cycle through all sessions, including those
+outside the split. Switching to an outside session shows it alone. Return
+to any member to see the split again. Starting a new split outside the
+group replaces the old layout. Press Esc in a split to leave the layout
+and keep the sessions open.
+
 Press `Space s` to switch, rename, or close sessions. **New** opens another
-window for the active cipher. The library shows the four most recently used
-sessions first.
+session for the active cipher. Closing a session renumbers the remaining
+sessions. The library shows the four most recently used sessions first.
 
 By default, reloading clears drafts. **Restore open sessions** in
 `:sessions` saves names, last-used times, inputs, keys, and chains in plain

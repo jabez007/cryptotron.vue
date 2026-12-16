@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { destinations, library, matches } from '@/library'
+import { destinations, library, matches, movement } from '@/library'
 import { leader, themes, type Deck } from '@/commands'
 import { type createWorkspace, technique } from '@/workspace'
 import LabDialog from './LabDialog.vue'
@@ -23,6 +23,30 @@ const active = computed(() =>
 const canCreate = computed(() =>
   library.some((item) => item.id === technique(props.workspace.active)),
 )
+const leaderChoices = computed(() => leader(props.workspace))
+const sessionList = ref<HTMLElement>()
+const move = movement()
+function moveSession(e: KeyboardEvent) {
+  if (e.target instanceof HTMLInputElement) return false
+  const buttons = sessionList.value?.querySelectorAll<HTMLButtonElement>('[aria-pressed]')
+  if (!buttons?.length) return false
+  const focused = Array.from(buttons).findIndex((button) => button === document.activeElement)
+  const current = props.workspace.windows.findIndex((item) => item.id === props.workspace.active)
+  const start = focused < 0 ? Math.max(0, current) : focused
+  const next = move(e.key, start, buttons.length)
+  if (next === start) return false
+  buttons[next].focus()
+  return true
+}
+function runLeader(key: string) {
+  const choice = leaderChoices.value.find((item) => item.keys.includes(key))
+  if (choice) emit('execute', choice.command)
+  else if (/^[1-9]$/.test(key)) {
+    const item = props.workspace.windows[Number(key) - 1]
+    if (item) emit('switch', item.id)
+  } else return false
+  return true
+}
 const name = ref(active.value?.label ?? '')
 const query = ref('')
 const selected = ref(0)
@@ -77,9 +101,14 @@ function run(text: string) {
 }
 function handleKey(e: KeyboardEvent) {
   if (e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return
-  if (props.page === 'leader' && Object.prototype.hasOwnProperty.call(leader, e.key))
-    emit('execute', leader[e.key])
-  else if (
+  if (props.page === 'leader') {
+    if (runLeader(e.key)) e.preventDefault()
+  } else if (props.page === 'sessions') {
+    if (moveSession(e)) e.preventDefault()
+  } else handleInputKey(e)
+}
+function handleInputKey(e: KeyboardEvent) {
+  if (
     (props.page === 'command' || props.page === 'search') &&
     e.target instanceof HTMLInputElement
   ) {
@@ -119,9 +148,37 @@ function handleKey(e: KeyboardEvent) {
         <button class="tool" @click="emit('close')">Esc</button>
       </header>
       <div v-if="page === 'leader'" class="choices">
-        <button v-for="(cmd, key) in leader" :key="key" class="tool" @click="emit('execute', cmd)">
-          <kbd>{{ key }}</kbd> {{ cmd }}
+        <button
+          v-for="choice in leaderChoices"
+          :key="choice.command"
+          class="tool"
+          :class="{ switcher: choice.target }"
+          @click="emit('execute', choice.command)"
+        >
+          <span class="keys">
+            <template v-for="(key, index) in choice.keys" :key="key">
+              <span v-if="index">or</span>
+              <kbd>{{ key }}</kbd>
+            </template>
+          </span>
+          <span
+            >{{ choice.label }}<strong v-if="choice.target"> → {{ choice.target }}</strong></span
+          >
         </button>
+        <div class="jumps" v-if="workspace.windows.length">
+          Jump to session
+          <button
+            v-for="(item, i) in workspace.windows.slice(0, 9)"
+            :key="item.id"
+            class="tool"
+            :title="item.label"
+            :aria-label="i + 1 + ' ' + item.label"
+            :aria-pressed="workspace.active === item.id"
+            @click="emit('switch', item.id)"
+          >
+            <kbd>{{ i + 1 }}</kbd>
+          </button>
+        </div>
       </div>
       <div v-else-if="page === 'help'" class="help">
         <div v-if="active" class="context">
@@ -142,15 +199,18 @@ function handleKey(e: KeyboardEvent) {
           </p>
         </div>
         <p><kbd>Space</kbd> Prefix · <kbd>/</kbd> Search · <kbd>:</kbd> Commands</p>
-        <p><kbd>Alt + H / M / B / T</kbd> Home / menu / builder / CRT</p>
-        <p><kbd>Space h / l</kbd> Switch windows · <kbd>Space s</kbd> Sessions</p>
+        <p><kbd>Alt+h</kbd> Home · <kbd>Alt+m</kbd> Menu</p>
+        <p><kbd>Alt+b</kbd> Builder · <kbd>Alt+t</kbd> Toggle CRT</p>
+        <p><kbd>Space h / l</kbd> Previous / next pane</p>
+        <p><kbd>Space p / n</kbd> Previous / next session</p>
+        <p><kbd>Space 1–9</kbd> Jump to session · <kbd>Space s</kbd> Pick session</p>
         <p v-if="canCreate">
-          <kbd>:new</kbd> Fresh window · <kbd>:rename</kbd> Name this experiment
+          <kbd>:new</kbd> Fresh session · <kbd>:rename</kbd> Name this experiment
         </p>
         <p v-if="workspace.split">
           <kbd>Space z</kbd> {{ workspace.zoom ? 'Restore split' : 'Zoom pane' }}
         </p>
-        <p v-else><kbd>:split vigenere</kbd> Open a second pane</p>
+        <p v-else><kbd>:split vigenere</kbd> Add a pane</p>
         <p>Use Tab to complete a command and ↑ to recall it.</p>
       </div>
       <div v-else-if="page === 'sessions'">
@@ -176,23 +236,29 @@ function handleKey(e: KeyboardEvent) {
             New
           </button>
         </form>
-        <div v-for="item in workspace.sessions" :key="item.id" class="session">
-          <button
-            class="tool"
-            :aria-pressed="item.id === workspace.active"
-            @click="emit('switch', item.id)"
-          >
-            {{ item.label }}
-          </button>
-          <button
-            v-if="item.id !== 'home'"
-            class="tool danger"
-            :aria-label="'Close ' + item.label"
-            @click="emit('discard', item.id)"
-          >
-            Close
-          </button>
+        <div ref="sessionList" v-if="workspace.windows.length">
+          <p class="picker-hint"><kbd>j / k</kbd> Move · <kbd>Enter</kbd> Open</p>
+          <div v-for="(item, index) in workspace.windows" :key="item.id" class="session">
+            <button
+              class="tool"
+              :aria-pressed="item.id === workspace.active"
+              :autofocus="
+                item.id === workspace.active || (workspace.active === 'home' && index === 0)
+              "
+              @click="emit('switch', item.id)"
+            >
+              <kbd>{{ index + 1 }}</kbd> {{ item.label }}
+            </button>
+            <button
+              class="tool danger"
+              :aria-label="'Close ' + item.label"
+              @click="emit('discard', item.id)"
+            >
+              Close
+            </button>
+          </div>
         </div>
+        <p v-else>No open sessions.</p>
       </div>
       <template v-else>
         <label
@@ -280,6 +346,57 @@ form.session button,
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.65rem;
+}
+.picker-hint,
+.jumps {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+.picker-hint {
+  margin: 1rem 0 0.6rem;
+}
+.session button[aria-pressed] {
+  flex: 1;
+  min-height: 44px;
+}
+.jumps {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.choices .tool,
+.keys {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.choices .tool {
+  min-height: 44px;
+}
+.choices .switcher {
+  grid-column: 1 / -1;
+  border-color: var(--cryptotron-neon-cyan);
+  overflow-wrap: anywhere;
+}
+.keys {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+.keys kbd {
+  min-width: 1.5rem;
+  padding: 0.1rem;
+  text-align: center;
+  font-size: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+@media (max-width: 520px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
 }
 button {
   text-align: left;

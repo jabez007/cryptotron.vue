@@ -27,12 +27,27 @@ export function createWorkspace() {
   return reactive({
     sessions: [] as Session[],
     active: '',
-    split: '',
+    splitIds: [] as string[],
+    get windows(): Session[] {
+      return this.sessions.filter((item) => item.id !== 'home')
+    },
+    get split(): boolean {
+      return this.splitIds.includes(this.active)
+    },
+    get panes(): Session[] {
+      return this.split ? this.windows.filter((item) => this.splitIds.includes(item.id)) : []
+    },
     zoom: false,
     notice: '',
     theme: 'cyber',
     remember: false,
   })
+}
+
+export function adjacent(items: Session[], active: string, delta: number) {
+  const index = items.findIndex((item) => item.id === active)
+  if (index < 0) return delta > 0 ? items[0] : items[items.length - 1]
+  if (items.length > 1) return items[(index + delta + items.length) % items.length]
 }
 
 // Bare route IDs remain the original windows, including drafts saved before named sessions.

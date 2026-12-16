@@ -11,14 +11,15 @@
         <img alt="" src="@/assets/logo.png" width="50" height="50" />
         CryptoTron
       </button>
-      <div class="windows" v-if="windows.length">
+      <div class="windows" ref="sessionBar" v-if="workspace.windows.length">
         <button
-          v-for="item in windows"
+          v-for="(item, index) in workspace.windows"
           :key="item.id"
           :aria-pressed="workspace.active === item.id"
+          :class="{ grouped: workspace.splitIds.includes(item.id) }"
           @click="open(item.id)"
         >
-          {{ item.label }}
+          <kbd>{{ index + 1 }}</kbd> {{ item.label }}
         </button>
       </div>
 
@@ -92,6 +93,7 @@
 
     <div
       id="app-content"
+      ref="paneGrid"
       :class="{ split: workspace.split && !workspace.zoom }"
       :inert="menuOpen || undefined"
     >
@@ -100,7 +102,10 @@
         :key="item.id"
         :session="item"
         :active="item.id === workspace.active"
-        v-show="item.id === workspace.active || (item.id === workspace.split && !workspace.zoom)"
+        v-show="
+          item.id === workspace.active ||
+          (workspace.split && !workspace.zoom && workspace.splitIds.includes(item.id))
+        "
         @focusin="activate(item.id)"
         @pointerdown="activate(item.id)"
       />
@@ -141,6 +146,7 @@ import CyberIcon from '@/components/icons/CyberIcon.vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { computed, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import {
+  adjacent,
   createWorkspace,
   readDrafts,
   saveDrafts,
@@ -188,7 +194,22 @@ watch(
   { deep: true },
 )
 const active = computed(() => workspace.sessions.find((item) => item.id === workspace.active))
-const windows = computed(() => workspace.sessions.filter((item) => item.id !== 'home'))
+const sessionBar = ref<HTMLElement>()
+const paneGrid = ref<HTMLElement>()
+watch(
+  [active, () => workspace.splitIds, () => workspace.zoom],
+  () => {
+    const bar = sessionBar.value
+    const grid = paneGrid.value
+    if (bar && bar.scrollWidth > bar.clientWidth)
+      bar
+        .querySelector('[aria-pressed=true]')
+        ?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    if (grid && grid.scrollHeight > grid.clientHeight)
+      grid.querySelector('.session-pane.current')?.scrollIntoView({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
 const isCrtEnabled = ref(localStorage.getItem('crt-enabled') !== 'false')
 function toggleCrt() {
   isCrtEnabled.value = !isCrtEnabled.value
@@ -204,7 +225,7 @@ const menuItems = computed(() =>
 const move = movement()
 function focusPane() {
   nextTick(() => {
-    const pane = document.querySelector<HTMLElement>('.session-pane.current')
+    const pane = paneGrid.value?.querySelector<HTMLElement>('.session-pane.current')
     const target = pane?.querySelector<HTMLElement>('[data-autofocus],[data-vim-mode]')
     ;(target ?? pane)?.focus({ preventScroll: true })
   })
@@ -235,8 +256,10 @@ function open(id: string) {
   return router.push(windowRoute(id))
 }
 async function switchWindow(id: string) {
-  await open(id)
+  // Let the native dialog return focus before the new pane becomes active.
   closeDeck()
+  await nextTick()
+  await open(id)
 }
 function windowLabel(base: string) {
   let label = base
@@ -246,7 +269,7 @@ function windowLabel(base: string) {
   return label
 }
 function activate(id: string) {
-  if (workspace.active !== id && id === workspace.split) open(id)
+  if (workspace.active !== id && workspace.splitIds.includes(id)) open(id)
 }
 watch(
   [() => route.name, () => route.query.window],
@@ -273,8 +296,6 @@ watch(
         run: () => {},
       })
     }
-    if (id === workspace.split) workspace.split = workspace.active
-    else if (id !== workspace.active) workspace.split = ''
     workspace.zoom = false
     workspace.active = id
     if (active.value) active.value.lastUsed = Date.now()
@@ -283,8 +304,16 @@ watch(
   { immediate: true },
 )
 async function discard(id: string) {
-  if (workspace.active === id) await open('home')
-  if (workspace.split === id) workspace.split = ''
+  if (workspace.active === id) {
+    const next = adjacent(workspace.panes, id, 1) ?? adjacent(workspace.windows, id, 1)
+    await switchWindow(next?.id ?? 'home')
+    if (workspace.active === id) return
+  }
+  workspace.splitIds = workspace.splitIds.filter((pane) => pane !== id)
+  if (workspace.splitIds.length < 2) {
+    workspace.splitIds = []
+    workspace.zoom = false
+  }
   workspace.sessions = workspace.sessions.filter((item) => item.id !== id)
 }
 const { deck, show, closeDeck, history, execute, shortcut } = useCommands(
@@ -734,6 +763,16 @@ header {
   cursor: pointer;
   font: 0.85rem var(--mono);
 }
+.windows button.grouped {
+  box-shadow: inset 0 -2px var(--line);
+}
+.windows kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  margin-right: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
 .windows button[aria-pressed='true'] {
   color: var(--cryptotron-neon-cyan);
   border-bottom: 2px solid currentColor;
@@ -743,6 +782,12 @@ header {
   display: flex;
   min-height: 0;
   overflow: hidden;
+}
+#app-content.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  grid-auto-rows: minmax(min(18rem, 100%), 1fr);
+  overflow: auto;
 }
 #app-content.split .current {
   box-shadow: inset 0 0 0 1px var(--cryptotron-neon-cyan);
@@ -787,7 +832,6 @@ header {
   height: 24px;
 }
 @media (max-width: 900px) {
-  .windows,
   .prefix,
   .context {
     display: none;
@@ -814,11 +858,28 @@ header {
   .header-actions {
     gap: 0.5rem;
   }
+  .windows {
+    gap: 0.25rem;
+  }
+  .windows button {
+    padding: 0.4rem;
+    font-size: 0.78rem;
+  }
   .bug-report-btn {
     display: none;
   }
-  #app-content.split {
-    flex-direction: column;
+}
+@media (max-width: 640px) {
+  .cryptotron-app {
+    grid-template-rows: minmax(60px, auto) minmax(0, 1fr) auto;
+  }
+  header {
+    flex-wrap: wrap;
+  }
+  .windows {
+    order: 1;
+    flex-basis: 100%;
+    min-width: 0;
   }
 }
 </style>

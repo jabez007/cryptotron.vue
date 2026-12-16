@@ -121,12 +121,137 @@ describe('workstation', () => {
     commands.show('command')
     await commands.execute('split vigenere')
     expect(workspace.active).toBe('vigenere')
-    expect(workspace.split).toBe('caesar')
+    expect(workspace.splitIds).toEqual(['caesar', 'vigenere'])
     expect(commands.history.value).toEqual(['split vigenere'])
     await commands.execute('zoom')
     expect(workspace.zoom).toBe(true)
     await commands.execute('theme amber')
     expect(workspace.theme).toBe('amber')
+  })
+  async function navigation() {
+    const router = createRouter({ history: createMemoryHistory(), routes: routes() })
+    await router.push('/')
+    const app = mount(App, {
+      attachTo: document.body,
+      global: { plugins: [router], stubs: { LabDialog: { template: '<div><slot /></div>' } } },
+    })
+    const command = async (text: string) => {
+      await app.get('footer .tool').trigger('click')
+      const input = app.get('input[aria-label="command"]')
+      await input.setValue(text)
+      await input.trigger('keydown', { key: 'Enter' })
+      await vi.waitFor(
+        () => expect(router.currentRoute.value.path).toBe('/' + text.split(' ')[1]),
+        { timeout: 3000 },
+      )
+    }
+    const menu = async () => {
+      await app.get('.current').trigger('keydown', { key: ' ' })
+      return app.get('.choices')
+    }
+    const space = async (key: string) => {
+      const choices = await menu()
+      await choices.trigger('keydown', { key })
+      await flushPromises()
+    }
+    const visible = () =>
+      app
+        .findAll('.session-pane')
+        .filter((pane) => pane.isVisible())
+        .map((pane) => pane.attributes('aria-label'))
+    const current = () => app.get('.current').attributes('aria-label')
+    return { app, router, command, space, menu, visible, current }
+  }
+  it('keeps pane movement separate from numbered session navigation', async () => {
+    const { app, command, space, visible, current } = await navigation()
+    try {
+      await command('open bacon')
+      await command('open caesar')
+      await command('split affine')
+      await command('split vigenere')
+      const group = ['Caesar', 'Affine', 'Vigenère']
+      expect(visible()).toEqual(group)
+      expect(app.findAll('.windows kbd').map((key) => key.text())).toEqual(['1', '2', '3', '4'])
+      await space('l')
+      expect(current()).toBe('Caesar')
+      await space('h')
+      expect(current()).toBe('Vigenère')
+      await space('n')
+      expect(visible()).toEqual(["Bacon's encoding"])
+      await space('p')
+      expect(current()).toBe('Vigenère')
+      expect(visible()).toEqual(group)
+      await space('3')
+      expect(current()).toBe('Affine')
+      await space('z')
+      expect(visible()).toEqual(['Affine'])
+      await space('z')
+      expect(visible()).toEqual(group)
+      await space('s')
+      const picker = app.get('.deck')
+      await picker.trigger('keydown', { key: 'j' })
+      expect(document.activeElement?.textContent).toContain('Vigenère')
+      await picker.trigger('keydown', { key: 'k' })
+      expect(document.activeElement?.textContent).toContain('Affine')
+      await picker.get('[aria-label="Close Affine"]').trigger('click')
+      await flushPromises()
+      expect(visible()).toEqual(['Caesar', 'Vigenère'])
+      expect(current()).toBe('Vigenère')
+      await app.get('.current').trigger('keydown', { key: 'Escape' })
+      expect(visible()).toEqual(['Vigenère'])
+      await space('1')
+      expect(current()).toBe("Bacon's encoding")
+      await space('2')
+      expect(visible()).toEqual(['Caesar'])
+    } finally {
+      app.unmount()
+    }
+  })
+  it('switches panes with Space h/l and keeps Alt+h for Home', async () => {
+    const { app, router, command, menu, visible } = await navigation()
+    try {
+      const windows = await menu()
+      expect(windows.text()).toContain('Previous session')
+      expect(windows.text()).toContain('Next session')
+      expect(windows.findAll('kbd').map((key) => key.text())).not.toContain('w')
+      await app.get('.deck header button').trigger('click')
+
+      await command('split caesar')
+      await app.get('.current textarea').setValue('ROMAN')
+      await command('split affine')
+      await app.get('.current textarea').setValue('LINEAR')
+
+      for (const [key, target, draft] of [
+        ['h', 'Caesar', 'ROMAN'],
+        ['l', 'Affine', 'LINEAR'],
+      ]) {
+        const choices = await menu()
+        await choices.trigger('keydown', { key: 'w' })
+        expect(app.get('.choices').text()).toContain('Switch panes → ' + target)
+        expect(
+          choices
+            .get('.switcher')
+            .findAll('kbd')
+            .map((k) => k.text()),
+        ).toEqual(['h', 'l'])
+        await choices.trigger('keydown', { key })
+        await flushPromises()
+        expect(visible()).toEqual(['Caesar', 'Affine'])
+        expect(app.get('.current').attributes('aria-label')).toBe(target)
+        expect(app.get('.current').element.contains(document.activeElement)).toBe(true)
+        expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe(draft)
+      }
+      const unbound = new KeyboardEvent('keydown', { key: 'l', altKey: true, cancelable: true })
+      expect(app.get('.current').element.dispatchEvent(unbound)).toBe(true)
+      await app.get('.current').trigger('keydown', { key: 'h', altKey: true })
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('accepts ceasar as a command alias for Caesar', () => {
+    expect(resolveId('ceasar')).toBe('caesar')
   })
   it('splits two Caesar experiments and restores their names, keys and messages independently', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: routes() })

@@ -1,25 +1,51 @@
 import { nextTick, ref } from 'vue'
 import { destinations, library, normalize } from './library'
-import { type createWorkspace, nextWindow, technique } from './workspace'
+import { adjacent, type createWorkspace, nextWindow, technique } from './workspace'
 
 export type Deck = 'help' | 'leader' | 'sessions' | 'command' | 'search'
-export const leader: Record<string, string> = {
-  c: 'search',
-  '/': 'search',
-  b: 'builder',
-  s: 'sessions',
-  t: 'crt',
-  w: 'next',
-  z: 'zoom',
-  '?': 'help',
-  h: 'previous',
-  l: 'next',
+interface LeaderChoice {
+  keys: string[]
+  command: string
+  label: string
+  target?: string
+}
+
+export function leader({ active, panes, zoom }: ReturnType<typeof createWorkspace>) {
+  const choices: LeaderChoice[] = [
+    { keys: ['p'], command: 'previous', label: 'Previous session' },
+    { keys: ['n'], command: 'next', label: 'Next session' },
+    { keys: ['s'], command: 'sessions', label: 'Pick session' },
+    { keys: ['c', '/'], command: 'search', label: 'Find cipher' },
+    { keys: ['b'], command: 'builder', label: 'Chain builder' },
+    { keys: ['t'], command: 'crt', label: 'Toggle CRT' },
+    { keys: ['?'], command: 'help', label: 'Keyboard help' },
+  ]
+  const previous = adjacent(panes, active, -1)
+  const next = adjacent(panes, active, 1)
+  if (previous && next) {
+    if (previous === next)
+      choices.unshift({
+        keys: ['h', 'l'],
+        command: 'next-pane',
+        label: 'Switch panes',
+        target: next.label,
+      })
+    else
+      choices.unshift(
+        { keys: ['h'], command: 'previous-pane', label: 'Previous pane', target: previous.label },
+        { keys: ['l'], command: 'next-pane', label: 'Next pane', target: next.label },
+      )
+    choices.push({ keys: ['z'], command: 'zoom', label: zoom ? 'Restore split' : 'Zoom pane' })
+  }
+  return choices
 }
 export const themes = ['cyber', 'phosphor', 'amber', 'ice', 'ghost']
 
 export function resolveId(name: string) {
+  const query = normalize(name)
+  if (query === 'ceasar') return 'caesar'
   const match = destinations.find((item) =>
-    [item.name.slice(11), item.label].some((label) => normalize(label) === normalize(name)),
+    [item.name.slice(11), item.label].some((label) => normalize(label) === query),
   )
   if (!match) throw Error('Unknown destination. Use / to search.')
   return match.name.slice(11)
@@ -48,19 +74,34 @@ export function useCommands(
       workspace.notice = ''
     }, 3000)
   }
-  function cycle(delta: number) {
-    const items = workspace.split
-      ? [workspace.split, workspace.active]
-      : workspace.sessions.map((item) => item.id)
-    const index = items.indexOf(workspace.active)
-    if (items.length > 1) open(items[(index + delta + items.length) % items.length])
-    else notify('Open another session with /')
+  function cycle(delta: number, panes: boolean) {
+    const items = panes ? workspace.panes : workspace.windows
+    const target = adjacent(items, workspace.active, delta)
+    if (target) return open(target.id)
+    notify(panes ? 'Add a pane with :split caesar' : 'Open another session with /')
   }
   function resolveWindow(value: string) {
     return (
       workspace.sessions.find((item) => item.label.toLowerCase() === value.toLowerCase())?.id ??
       resolveId(value)
     )
+  }
+  function windowId(action: string, arg: string) {
+    const id = action === 'new' ? (arg ? resolveId(arg) : workspace.active) : resolveWindow(arg)
+    if (action !== 'new' && !(action === 'split' && workspace.active === id)) return id
+    const type = technique(id)
+    if (!library.some((item) => item.id === type)) throw Error('Choose a cipher for a new session')
+    return nextWindow(workspace.sessions, type)
+  }
+  async function openWindow(action: string, arg: string) {
+    const original = workspace.active
+    const id = windowId(action, arg)
+    const group = workspace.split ? workspace.splitIds : [original]
+    await open(id)
+    if (action === 'split' && workspace.active === id && original !== 'home' && id !== 'home') {
+      workspace.splitIds = [...new Set([...group, id])]
+    }
+    focusPane()
   }
   function rename(label: string) {
     const current = workspace.sessions.find((item) => item.id === workspace.active)
@@ -90,19 +131,8 @@ export function useCommands(
     await nextTick()
     try {
       if (action === 'rename') rename(arg.trim())
-      else if (action === 'open' || action === 'split' || action === 'new') {
-        let id =
-          action === 'new' ? (arg ? resolveId(arg) : technique(original)) : resolveWindow(arg)
-        if (action === 'new' || (action === 'split' && original === id)) {
-          const type = technique(id)
-          if (!library.some((item) => item.id === type))
-            throw Error('Choose a cipher for a new window')
-          id = nextWindow(workspace.sessions, type)
-        }
-        await open(id)
-        if (action === 'split' && original !== id) workspace.split = original
-        focusPane()
-      } else if (action === 'chain') {
+      else if (['open', 'split', 'new'].includes(action)) await openWindow(action, arg)
+      else if (action === 'chain') {
         const ids = arg.split('|').map(resolveId)
         await open('builder')
         await nextTick()
@@ -115,7 +145,8 @@ export function useCommands(
       else if (action === 'zoom') {
         if (!workspace.split) throw Error('Use :split caesar to open a second pane')
         workspace.zoom = !workspace.zoom
-      } else if (action === 'next' || action === 'previous') cycle(action === 'next' ? 1 : -1)
+      } else if (['next', 'previous', 'next-pane', 'previous-pane'].includes(action))
+        await cycle(action.startsWith('next') ? 1 : -1, action.endsWith('-pane'))
       else if (action === 'help' || action === 'sessions' || action === 'search') show(action)
       else if (['set', 'encrypt', 'decrypt', 'crack', 'clear', 'yank'].includes(action)) {
         const session = workspace.sessions.find((s) => s.id === original)
@@ -132,7 +163,7 @@ export function useCommands(
   function movePane(key: string) {
     const pane = document.querySelector('.session-pane.current .tab-panel.active')
     if (!pane || workspace.split) {
-      cycle('hk'.includes(key) ? -1 : 1)
+      cycle('hk'.includes(key) ? -1 : 1, workspace.split)
       return
     }
     const selectors: Record<string, string> = {
@@ -161,7 +192,7 @@ export function useCommands(
       if ('hjkl'.includes(key)) movePane(key)
     } else if (key === 'Escape') {
       if (workspace.zoom) workspace.zoom = false
-      else if (workspace.split) workspace.split = ''
+      else if (workspace.split) workspace.splitIds = []
       else open('home')
     } else if (key === ' ') show('leader')
     else if (key === '?') show('help')
