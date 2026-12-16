@@ -6,6 +6,7 @@ import {
   Handle,
   Position,
   type Node,
+  type NodeChange,
   type Edge,
   type Connection,
 } from '@vue-flow/core'
@@ -64,6 +65,7 @@ const inspection = computed(() => {
   }
 })
 const chain = computed(() => inspection.value.chain)
+const disconnected = computed(() => graph.value.nodes.length > 0 && !!inspection.value.error)
 const issue = computed(() => error.value ?? inspection.value.error)
 function affected(id: string) {
   return issue.value instanceof ChainError && issue.value.nodeIds.includes(id)
@@ -79,13 +81,28 @@ function reset() {
   steps.value = []
   error.value = undefined
 }
-function remember() {
-  past.value.push(serialize(graph.value))
+function remember(snapshot = serialize(graph.value)) {
+  past.value.push(snapshot)
   if (past.value.length > 50) past.value.shift()
   future.value = []
 }
+function rememberNudge(changes: NodeChange[]) {
+  // Vue Flow sends a position without dragging for keyboard moves. Drag end has no position.
+  const before = new Map<string, Node['position']>()
+  for (const change of changes) {
+    if (change.type === 'position' && change.position && change.dragging === false)
+      before.set(change.id, change.from)
+  }
+  if (!before.size) return
+  const nodes = graph.value.nodes.map((node) => ({
+    ...node,
+    position: before.get(node.id) ?? node.position,
+  }))
+  remember(serialize({ nodes, edges: graph.value.edges }))
+}
 function replace(value: Graph, record = true) {
   if (record) remember()
+  editing.value = undefined
   graph.value = value
   reset()
   nextTick(() => requestAnimationFrame(() => fitView({ padding: 0.25 })))
@@ -106,6 +123,7 @@ function attempt(operation: () => void) {
   }
 }
 function add({ type, label }: { type: string; label: string }) {
+  if (disconnected.value) return
   attempt(() => {
     const node = makeNode(type, 'node-' + Date.now(), label)
     const list = [...chain.value]
@@ -117,11 +135,19 @@ function add({ type, label }: { type: string; label: string }) {
   })
 }
 function remove() {
-  if (!current.value) return
-  replace(sequence(chain.value.filter((node) => node.id !== current.value.id)))
+  const node = current.value
+  if (!node) return
+  const nodes = chain.value.filter((item) => item.id !== node.id)
+  if (disconnected.value) {
+    const edges = graph.value.edges.filter(
+      (edge) => edge.source !== node.id && edge.target !== node.id,
+    )
+    replace({ nodes, edges })
+  } else replace(sequence(nodes))
   selected.value = ''
 }
 function reorder(by: number) {
+  if (disconnected.value) return
   const list = [...chain.value]
   const from = index.value
   if (!list[from + by]) return
@@ -180,7 +206,9 @@ function advance(delta: number) {
 }
 let lastDelete = 0
 const actions: Record<string, () => void> = {
-  a: () => (adding.value = true),
+  a: () => {
+    if (!disconnected.value) adding.value = true
+  },
   Enter: () => edit(current.value),
   i: () => input.value?.focus(),
   e: () => run('encrypt'),
@@ -278,7 +306,7 @@ if (session) {
   >
     <div class="controls">
       <h1>Chain Builder</h1>
-      <button class="tool" @click="adding = true">+ Add node</button>
+      <button class="tool" :disabled="disconnected" @click="actions.a()">+ Add node</button>
       <button class="tool" :disabled="!past.length" @click="undo()">Undo</button>
       <button class="tool" :disabled="!future.length" @click="undo(true)">Redo</button>
       <button class="tool" @click="saving = true">Save</button>
@@ -319,7 +347,8 @@ if (session) {
           fit-view-on-init
           @node-click="selected = $event.node.id"
           @node-double-click="edit($event.node)"
-          @node-drag-start="remember"
+          @node-drag-start="remember()"
+          @nodes-change="rememberNudge"
           @nodes-initialized="fitView({ padding: 0.25 })"
           @connect="connect"
           @edge-update="connect($event.connection, $event.edge)"
@@ -348,8 +377,14 @@ if (session) {
     <div class="controls" v-if="current">
       <span>{{ current.label }}</span>
       <button class="tool" @click="edit(current)">Edit key</button>
-      <button class="tool" :disabled="index <= 0" @click="reorder(-1)">↑ Earlier</button>
-      <button class="tool" :disabled="index >= chain.length - 1" @click="reorder(1)">
+      <button class="tool" :disabled="disconnected || index <= 0" @click="reorder(-1)">
+        ↑ Earlier
+      </button>
+      <button
+        class="tool"
+        :disabled="disconnected || index >= chain.length - 1"
+        @click="reorder(1)"
+      >
         ↓ Later
       </button>
       <button class="tool danger" @click="remove">Delete node</button>

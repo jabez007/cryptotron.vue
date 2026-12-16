@@ -10,8 +10,9 @@
 
       <div class="modal-body">
         <div class="form-group">
-          <label>Cipher Name:</label>
+          <label :for="nameId">Cipher Name:</label>
           <input
+            :id="nameId"
             v-model="cipherName"
             type="text"
             class="modal-input"
@@ -32,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import LabDialog from '../LabDialog.vue'
 import CyberIcon from '../icons/CyberIcon.vue'
 
@@ -48,6 +49,7 @@ interface Emits {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
+const nameId = useId()
 const cipherName = ref('')
 const handleSaveGraph = () => {
   if (!cipherName.value.trim()) {

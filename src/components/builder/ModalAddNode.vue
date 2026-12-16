@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import { availableCiphers } from './constants'
 import LabDialog from '../LabDialog.vue'
 import CyberIcon from '../icons/CyberIcon.vue'
@@ -13,6 +13,8 @@ const emit = defineEmits<{
   'add-node': [data: { label: string; type: string }]
 }>()
 
+const typeId = useId()
+const labelId = useId()
 const newNodeData = ref({
   label: '',
   type: 'caesar',
@@ -44,8 +46,9 @@ const closeModal = () => {
 
       <div class="modal-body">
         <div class="form-group">
-          <label class="modal-label">Cipher Type:</label>
+          <label class="modal-label" :for="typeId">Cipher Type:</label>
           <select
+            :id="typeId"
             v-model="newNodeData.type"
             class="modal-select"
             autofocus
@@ -58,8 +61,9 @@ const closeModal = () => {
         </div>
 
         <div class="form-group">
-          <label class="modal-label">Custom Label (optional):</label>
+          <label class="modal-label" :for="labelId">Custom Label (optional):</label>
           <input
+            :id="labelId"
             type="text"
             v-model="newNodeData.label"
             class="modal-input"

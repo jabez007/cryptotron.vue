@@ -19,12 +19,11 @@ describe('chain debugger', () => {
     graph.edges.reverse()
     const loaded = deserialize(serialize(graph))
     const result = trace(loaded, 'encrypt', 'HELLO')
+    expect(result.map((step) => step.id)).toEqual(['a', 'b', 'c'])
     expect(result.map((step) => step.text)).toEqual(['URYYB', 'UBRYY', 'HOELL'])
-    expect(trace(loaded, 'decrypt', 'HOELL').map((step) => step.text)).toEqual([
-      'UBRYY',
-      'URYYB',
-      'HELLO',
-    ])
+    const decrypted = trace(loaded, 'decrypt', 'HOELL')
+    expect(decrypted.map((step) => step.id)).toEqual(['c', 'b', 'a'])
+    expect(decrypted.map((step) => step.text)).toEqual(['UBRYY', 'URYYB', 'HELLO'])
   })
   it('names detached nodes and supports standalone ciphers', () => {
     const graph = example()

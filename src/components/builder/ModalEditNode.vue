@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, type Ref } from 'vue'
+import { onMounted, ref, shallowRef, type Component, type Ref } from 'vue'
 import type { Node } from '@vue-flow/core'
 import LabDialog from '../LabDialog.vue'
 import CyberIcon from '../icons/CyberIcon.vue'
@@ -19,24 +19,22 @@ const localNode = ref({
   ...props.node,
   data: { ...props.node.data, cipherKey: { ...props.node.data.cipherKey } },
 }) as Ref<Node>
-const keyComponent = shallowRef(null)
-
-const hasKeyComponent = computed(() => keyComponent.value !== null)
+const keyComponent = shallowRef<Component>()
+const loading = ref(true)
 
 onMounted(async () => {
-  // Load the cipher key component if it exists
-  if (props.node.data?.cipherKeyComponent) {
-    try {
-      const component = await props.node.data.cipherKeyComponent()
-      keyComponent.value = component.default || component
-    } catch (error) {
-      console.error('Failed to load cipher key component:', error)
-      keyComponent.value = null
-    }
+  try {
+    const component = await props.node.data.cipherKeyComponent?.()
+    keyComponent.value = component?.default ?? component
+  } catch {
+    keyComponent.value = undefined
+  } finally {
+    loading.value = false
   }
 })
 
 const handleSave = () => {
+  if (!keyComponent.value) return
   emit('update-node', localNode.value)
   handleClose()
 }
@@ -57,26 +55,18 @@ const handleClose = () => {
       </div>
 
       <div class="modal-body">
-        <!-- Use the cipher's dedicated key component if available -->
-        <div v-if="hasKeyComponent">
+        <div v-if="keyComponent">
           <component :is="keyComponent" v-model:cipherKey="localNode.data.cipherKey" />
         </div>
-
-        <!-- Fallback for nodes without key components -->
-        <div v-else>
-          <label class="modal-label">Cipher Key:</label>
-          <textarea
-            v-model="localNode.data.cipherKey"
-            class="modal-textarea"
-            placeholder="Enter cipher key configuration"
-          ></textarea>
-          <small class="modal-help">This cipher doesn't have a dedicated key editor</small>
-        </div>
+        <p v-else-if="loading" role="status">Loading key editor…</p>
+        <p v-else role="alert">Key editor unavailable. Close and reopen to try again.</p>
       </div>
 
       <div class="modal-footer">
         <button class="modal-button modal-button-cancel" @click="handleClose">Cancel</button>
-        <button class="cipher-button" @click="handleSave">Save Changes</button>
+        <button class="cipher-button" :disabled="!keyComponent" @click="handleSave">
+          Save Changes
+        </button>
       </div>
     </div>
   </LabDialog>
