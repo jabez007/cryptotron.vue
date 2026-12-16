@@ -1,27 +1,40 @@
 <template>
-  <div class="form-control">
-    <label class="control-label">Keyword:</label>
-    <input
-      class="cipher-input"
-      type="text"
-      v-model.lazy.trim="keyword.value"
-      placeholder="e.g. CYBERPUNK"
-    />
-    <div v-if="keyword.hasError" class="error-messages">
-      <p v-for="error in keyword.errors" :key="error">{{ error }}</p>
+  <div class="form-row">
+    <div class="form-control">
+      <label :for="keywordId" class="control-label">Keyword:</label>
+      <input
+        :id="keywordId"
+        class="cipher-input"
+        type="text"
+        v-model.lazy.trim="keyword.value"
+        placeholder="e.g. CYBERPUNK"
+      />
+      <div v-if="keyword.hasError" class="error-messages">
+        <p v-for="error in keyword.errors" :key="error">{{ error }}</p>
+      </div>
     </div>
-  </div>
-  <div class="form-control">
-    <label class="control-label">Cipher Characters (Exactly 5):</label>
-    <input class="cipher-input" type="text" v-model.lazy.trim="cipherChars.value" maxlength="5" />
-    <div v-if="cipherChars.hasError" class="error-messages">
-      <p v-for="error in cipherChars.errors" :key="error">{{ error }}</p>
+    <div class="form-control">
+      <label :for="charactersId" class="control-label">Cipher Characters (Exactly 5):</label>
+      <input
+        :id="charactersId"
+        class="cipher-input"
+        type="text"
+        v-model.lazy.trim="cipherChars.value"
+        maxlength="5"
+      />
+      <div v-if="cipherChars.hasError" class="error-messages">
+        <p v-for="error in cipherChars.errors" :key="error">{{ error }}</p>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { useCipherKey, validationRules } from './mixin'
+
+const keywordId = useId()
+const charactersId = useId()
 
 interface PolybiusCipherKey {
   keyword: string

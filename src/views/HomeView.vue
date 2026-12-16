@@ -1,218 +1,329 @@
 <script setup lang="ts">
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import ScanLine from '@/components/ScanLine.vue'
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { library, matches, movement } from '@/library'
+import { useSession, workspaceKey, windowRoute } from '@/workspace'
 
 const router = useRouter()
+const session = useSession()
+const workspace = inject(workspaceKey, null)
+const recent = computed(() =>
+  workspace?.sessions
+    .filter((item) => item.id !== 'home')
+    .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
+    .slice(0, 4),
+)
+const query = ref('')
+const list = ref<HTMLElement>()
+const search = ref<HTMLInputElement>()
+const results = computed(() =>
+  library.filter((item) => matches(item.label, query.value) || matches(item.category, query.value)),
+)
+const index = ref(0)
+const current = computed(() => results.value[index.value])
+const move = movement()
+const example = ref('')
+watch(current, (item) => (example.value = item?.example ?? ''), { immediate: true })
+const output = computed(() => current.value?.preview(example.value) ?? '')
 
-const ciphers = [
-  {
-    name: 'cryptotron-caesar',
-    label: 'Caesar Cipher',
-    delay: '-1s',
-    text: 'One of the oldest known ciphers and simplest substitution cipher, used by Julius Caesar himself! Shift each letter by a fixed number of positions in the alphabet (e.g., ROT13).',
-  },
-  {
-    name: 'cryptotron-rail-fence',
-    label: 'Rail-Fence Cipher',
-    delay: '-2s',
-    text: 'A transposition cipher from the 19th-century that writes the message in a zigzag pattern across multiple "rails", then reads off the ciphertext row by row. Simple yet effective!',
-  },
-  {
-    name: 'cryptotron-vigenere',
-    label: 'Vigenère Cipher',
-    delay: '-3s',
-    text: 'A 16th-century polyalphabetic substitution cipher that resisted cracking for centuries! Uses a keyword to create multiple shifting alphabets, making it much harder to crack.',
-  },
-  {
-    name: 'cryptotron-polybius',
-    label: 'Polybius Square',
-    delay: '-4s',
-    text: 'Invented by the ancient Greeks! A digraph substitution cipher that turn letters into coordinates using a 5×5 grid of letters (I and J share a cell) based on a keyword.',
-  },
-  {
-    name: 'cryptotron-builder',
-    label: 'Interactive Cipher Chain Builder',
-    delay: '-5s',
-    text: 'Create visual encryption pipelines by connecting cipher blocks. Build complex multi-step sequences with Caesar, Vigenère, and other classical ciphers. Discover how combining different encryption methods strengthens security through hands-on experimentation.',
-  },
-]
-
-const selectedIndex = ref(0)
-const gridElement = ref<HTMLElement | null>(null)
-
-const getColumns = () => {
-  if (!gridElement.value || gridElement.value.children.length === 0) return 1
-
-  const cards = Array.from(gridElement.value.children) as HTMLElement[]
-  const firstTop = cards[0].offsetTop
-  let cols = 0
-
-  for (const card of cards) {
-    if (card.offsetTop === firstTop) {
-      cols++
-    } else {
-      break
+function select(i: number, focus = true) {
+  index.value = i
+  nextTick(() => {
+    const row = list.value?.querySelector<HTMLButtonElement>('[aria-pressed=true]')
+    if (focus) row?.focus({ preventScroll: true })
+    row?.scrollIntoView?.({ block: 'nearest' })
+  })
+}
+watch(query, () => select(0, false))
+function onKey(event: KeyboardEvent) {
+  if (event.altKey || event.metaKey || event.ctrlKey) return
+  const target = event.target
+  if (target instanceof HTMLInputElement && target !== search.value) {
+    if (event.key === 'Escape') select(index.value)
+    return
+  }
+  const typing = target === search.value
+  if (typing && event.key === 'Escape') {
+    event.preventDefault()
+    query.value = ''
+    select(0)
+    return
+  }
+  if (typing && !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return
+  if (event.key === 'Enter' && current.value && (typing || target === event.currentTarget)) {
+    event.preventDefault()
+    router.push({ name: current.value.name })
+    return
+  }
+  if (!results.value.length) return
+  const next = move(event.key, index.value, results.value.length)
+  if (next !== index.value) {
+    event.preventDefault()
+    select(next)
+  }
+}
+if (session) {
+  session.mode = 'Library'
+  session.hints = 'j/k Move   Enter Open   / Search   b Builder'
+  session.run = (action) => {
+    if (action === 'search') {
+      search.value?.focus()
+      search.value?.select()
     }
   }
-  return cols || 1
 }
-
-const navigateToCipher = (name: string) => {
-  router.push({ name })
-}
-
-const handleKeyDown = (e: KeyboardEvent) => {
-  if (e.defaultPrevented) return
-
-  // No need to check for INPUT/TEXTAREA if listener is on gridElement
-  // but keeping a check for safety if needed
-
-  const cols = getColumns()
-  let newIndex = selectedIndex.value
-
-  switch (e.key) {
-    case 'ArrowRight':
-      e.preventDefault()
-      newIndex = (selectedIndex.value + 1) % ciphers.length
-      break
-    case 'ArrowLeft':
-      e.preventDefault()
-      newIndex = (selectedIndex.value - 1 + ciphers.length) % ciphers.length
-      break
-    case 'ArrowDown':
-      e.preventDefault()
-      if (selectedIndex.value + cols < ciphers.length) {
-        newIndex = selectedIndex.value + cols
-      } else {
-        newIndex = (selectedIndex.value + 1) % ciphers.length
-      }
-      break
-    case 'ArrowUp':
-      e.preventDefault()
-      if (selectedIndex.value - cols >= 0) {
-        newIndex = selectedIndex.value - cols
-      } else {
-        newIndex = (selectedIndex.value - 1 + ciphers.length) % ciphers.length
-      }
-      break
-    case 'Enter':
-    case ' ':
-      e.preventDefault()
-      navigateToCipher(ciphers[selectedIndex.value].name)
-      return
-  }
-
-  if (newIndex !== selectedIndex.value) {
-    selectedIndex.value = newIndex
-    // Move DOM focus to the newly selected card
-    nextTick(() => {
-      const cards = gridElement.value?.querySelectorAll('.cipher-card')
-      if (cards && cards[newIndex]) {
-        ;(cards[newIndex] as HTMLElement).focus()
-      }
-    })
-  }
-}
-
-onMounted(() => {
-  // Attach to grid element for better scoping
-  gridElement.value?.addEventListener('keydown', handleKeyDown)
-
-  // Focus the first card on mount to enable arrow navigation immediately
-  const firstCard = gridElement.value?.querySelector('.cipher-card') as HTMLElement
-  firstCard?.focus()
-})
-
-onUnmounted(() => {
-  gridElement.value?.removeEventListener('keydown', handleKeyDown)
-})
 </script>
-
 <template>
-  <div class="cipher-grid" ref="gridElement">
-    <button
-      v-for="(cipher, index) in ciphers"
-      :key="cipher.name"
-      class="cipher-card cyber-panel"
-      :class="{ 'keyboard-selected': selectedIndex === index }"
-      :aria-label="`Navigate to ${cipher.label}`"
-      @click="navigateToCipher(cipher.name)"
-      @focus="selectedIndex = index"
-    >
-      <ScanLine :delay="cipher.delay" />
-      <div class="selection-indicator" v-if="selectedIndex === index">
-        <span>&gt;</span>
+  <main class="library" tabindex="-1" data-autofocus @keydown="onKey">
+    <div class="tools">
+      <label
+        ><kbd>/</kbd
+        ><input
+          type="search"
+          v-model="query"
+          ref="search"
+          placeholder="Search ciphers or families"
+          aria-label="Search ciphers"
+      /></label>
+      <button class="tool" @click="router.push({ name: 'cryptotron-builder' })">
+        <kbd>b</kbd> Chain Builder
+      </button>
+      <button class="tool" @click="router.push({ name: 'cryptotron-intercepts' })">
+        Intercepts
+      </button>
+    </div>
+    <div v-if="recent?.length" class="recent">
+      Sessions
+      <button
+        v-for="item in recent"
+        :key="item.id"
+        class="tool"
+        @click="router.push(windowRoute(item.id))"
+      >
+        {{ item.label }}
+      </button>
+    </div>
+    <div class="library-grid">
+      <div class="catalog pane">
+        <h1>
+          Cipher library <small>{{ results.length.toString().padStart(2, '0') }}</small>
+        </h1>
+        <div ref="list" class="list">
+          <button
+            v-for="(item, i) in results"
+            :key="item.id"
+            :tabindex="i === index ? 0 : -1"
+            :aria-pressed="i === index"
+            @focus="index = i"
+            @pointerenter="index = i"
+            @click="router.push({ name: item.name })"
+          >
+            <kbd>{{ i === index ? '›' : (i + 1).toString().padStart(2, '0') }}</kbd>
+            <strong>{{ item.label }}</strong
+            ><small>{{ item.category }}</small>
+          </button>
+          <p v-if="!current">
+            No matches. <button class="tool" @click="query = ''">Clear search</button>
+          </p>
+        </div>
       </div>
-      <h3>{{ cipher.label }}</h3>
-      <p>{{ cipher.text }}</p>
-    </button>
-  </div>
+      <article v-if="current" class="pane preview" :key="current.id">
+        <span class="family">{{ current.category }}</span>
+        <h2>{{ current.label }}</h2>
+        <div class="scope">
+          <small>Sample input {{ current.key ? '· Key ' + current.key : '' }}</small>
+          <input
+            aria-label="Sample input"
+            :value="example"
+            maxlength="32"
+            @input="example = ($event.target as HTMLInputElement).value"
+          />
+          <div class="signal" aria-hidden="true">
+            <i
+              v-for="(letter, i) in output.repeat(8).slice(0, 35)"
+              :key="i"
+              :style="{ height: 15 + ((letter.charCodeAt(0) * 13 + i * 7) % 80) + '%' }"
+            ></i>
+          </div>
+          <small>{{
+            current.id === 'emoji-smuggling' ? 'Carrier and hidden selectors' : 'Output'
+          }}</small>
+          <code aria-live="polite">{{ output || '…' }}</code>
+        </div>
+        <p>{{ current.description }}</p>
+        <button class="cipher-button primary" @click="router.push({ name: current.name })">
+          Open {{ current.label }} ↵
+        </button>
+      </article>
+    </div>
+  </main>
 </template>
-
 <style scoped>
-.cipher-grid {
-  margin-top: 2rem;
+.tools,
+.tools label,
+.recent,
+h1,
+.list button {
   display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.tools,
+.recent {
+  margin-bottom: 1rem;
   flex-wrap: wrap;
-  place-content: center;
 }
-
-.cipher-card {
-  flex: 1 0 29%;
-  max-width: 600px;
-  margin: 2rem;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  position: relative;
-  overflow: hidden;
-  display: block; /* Ensure it behaves like a block */
-  font-family: inherit; /* Reset button font */
-  color: var(--cryptotron-text-primary); /* Fix button text color */
+.recent button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
-
-.cipher-card:hover,
-.cipher-card:focus-visible,
-.cipher-card.keyboard-selected {
-  transform: translateY(-5px);
-  box-shadow: 0 15px 40px rgba(0, 255, 255, 0.2);
-  outline: none;
+.tools label {
+  flex: 1;
+  min-width: 15rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 5px;
+}
+.tools label:focus-within {
   border-color: var(--cryptotron-neon-cyan);
 }
-
-.selection-indicator {
-  position: absolute;
-  top: 1rem;
-  left: 1rem;
+.tools input {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: none;
+  outline: none;
+}
+.library-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+.catalog.pane {
+  padding: 0.85rem 0;
+}
+h1 {
+  padding: 0 1rem 0.8rem;
+  font: 700 1.15rem var(--brand);
+  justify-content: space-between;
+}
+h1 small,
+.family {
   color: var(--cryptotron-neon-magenta);
-  font-family: 'Space Mono', monospace;
-  font-weight: 700;
-  font-size: 1.5rem;
-  animation: pulse 1s infinite alternate;
-  z-index: 10;
+  font: 0.86rem var(--mono);
 }
-
-@keyframes pulse {
-  from {
-    opacity: 0.5;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(5px);
-  }
+.list {
+  max-height: calc(100dvh - 300px);
+  min-height: 210px;
+  overflow: auto;
 }
-
-.cipher-card h3 {
-  font-family: 'Orbitron', monospace;
+.list button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0.52rem 1rem;
+}
+.list button[aria-pressed='true'] {
   color: var(--cryptotron-neon-cyan);
-  margin-bottom: 1rem;
-  font-size: 1.3rem;
+  border-color: currentColor;
+  background: linear-gradient(90deg, var(--line), transparent);
 }
-
-.cipher-card p {
+.list button[aria-pressed='true'] kbd {
+  color: var(--cryptotron-neon-magenta);
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.list kbd {
+  font-size: 0.76rem;
+  min-width: 2ch;
+}
+.list small {
+  margin-left: auto;
   color: var(--text-secondary);
-  line-height: 1.6;
+  font-size: 0.78rem;
+}
+.list p {
+  padding: 1rem;
+}
+.preview.pane {
+  padding: clamp(1rem, 2.3cqw, 2rem);
+  background: linear-gradient(145deg, var(--panel), var(--cryptotron-card-bg) 65%);
+  border-top: 2px solid var(--cryptotron-neon-magenta);
+}
+h2 {
+  font: 700 clamp(1.4rem, 3cqw, 2.3rem) var(--brand);
+  margin: 0.35rem 0 1.25rem;
+}
+.scope {
+  background: var(--cryptotron-darker-bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1rem;
+}
+.scope small {
+  color: var(--text-secondary);
+}
+.scope input {
+  background: none;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  width: 100%;
+}
+.scope input,
+code {
+  display: block;
+  color: var(--cryptotron-neon-cyan);
+  font: 700 1.25rem var(--mono);
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+code:last-child {
+  color: var(--cryptotron-neon-green);
+}
+.signal {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 42px;
+  margin: 0.7rem 0;
+}
+.signal i {
+  flex: 1;
+  background: linear-gradient(var(--cryptotron-neon-cyan), var(--cryptotron-neon-magenta));
+  opacity: 0.6;
+}
+.preview p {
+  margin: 1rem 0 1.45rem;
+  max-width: 46ch;
+}
+@container (max-width:850px) {
+  .list small {
+    display: none;
+  }
+}
+@container (max-width:660px) {
+  .library-grid {
+    grid-template-columns: 100%;
+    gap: 0.8rem;
+  }
+  .list {
+    max-height: 32dvh;
+  }
+  .tools {
+    gap: 0.6rem;
+  }
+  .preview {
+    grid-row: 2;
+  }
 }
 </style>

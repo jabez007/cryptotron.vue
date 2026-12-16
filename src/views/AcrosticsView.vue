@@ -5,7 +5,7 @@ import KeyAcrostic, {
   type AcrosticMode,
 } from '@/components/keys/KeyAcrostic.vue'
 import CipherOutput from '@/components/CipherOutput.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { generateAcrostic } from '@/utils/text-gen'
 
 const ACROSTIC_MODES: AcrosticMode[] = ['acrostic', 'telestic', 'compound']
@@ -25,14 +25,19 @@ const coverText = computed({
   },
 })
 
-const acrosticMode = computed<AcrosticMode>({
-  get: () => acrosticKey.value.mode ?? 'acrostic',
-  set: (value) => {
-    acrosticKey.value = { ...acrosticKey.value, mode: value }
-  },
-})
+const acrosticMode = computed(() => acrosticKey.value.mode ?? 'acrostic')
 
 const coverLines = computed(() => coverText.value.split('\n').filter((l) => l.length > 0))
+
+function setMessage(value: string) {
+  secretMessage.value = value
+  coverText.value = ''
+}
+
+function clearMessage() {
+  secretMessage.value = ''
+  acrosticKey.value = defaultAcrosticKey()
+}
 
 const handleGenerateAcrostic = () => {
   if (!secretMessage.value) {
@@ -42,9 +47,11 @@ const handleGenerateAcrostic = () => {
   coverText.value = generateAcrostic(secretMessage.value, acrosticMode.value)
 }
 
-watch(acrosticMode, () => {
-  handleGenerateAcrostic()
-})
+function editKey(key: AcrosticCipherKey) {
+  const modeChanged = key.mode !== acrosticMode.value
+  acrosticKey.value = key
+  if (modeChanged) handleGenerateAcrostic()
+}
 
 const acrosticEncrypt = (input: string) => {
   secretMessage.value = input
@@ -102,7 +109,7 @@ const handleAcrosticNormalModeKey = (key: string, activeTab: string) => {
 
   if (key === 'm') {
     const nextIdx = (ACROSTIC_MODES.indexOf(acrosticMode.value) + 1) % ACROSTIC_MODES.length
-    acrosticMode.value = ACROSTIC_MODES[nextIdx]
+    editKey({ ...acrosticKey.value, mode: ACROSTIC_MODES[nextIdx] })
     return true
   }
 
@@ -115,9 +122,10 @@ const handleAcrosticNormalModeKey = (key: string, activeTab: string) => {
     title="Acrostics & Telestics"
     :encrypt-algorithm="() => acrosticEncrypt"
     :decrypt-algorithm="() => acrosticDecrypt"
+    :encrypt-output-override="() => coverText"
     :normal-mode-key-handler="handleAcrosticNormalModeKey"
-    :on-encrypt-input-change="(val: string) => { secretMessage = val; coverText = ''; }"
-    :on-encrypt-clear="() => { secretMessage = ''; acrosticKey = defaultAcrosticKey(); }"
+    :on-encrypt-input-change="setMessage"
+    :on-encrypt-clear="clearMessage"
     v-model:cipher-key="acrosticKey"
   >
     <template #theory>
@@ -225,7 +233,7 @@ const handleAcrosticNormalModeKey = (key: string, activeTab: string) => {
     <template #cipherKey>
       <div class="control-group">
         <label class="control-label">Configuration</label>
-        <KeyAcrostic v-model:cipher-key="acrosticKey" />
+        <KeyAcrostic :cipher-key="acrosticKey" @update:cipher-key="editKey" />
       </div>
     </template>
 

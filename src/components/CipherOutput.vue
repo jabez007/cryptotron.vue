@@ -2,16 +2,17 @@
   <div class="control-group">
     <label class="control-label">{{ label }}:</label>
     <div class="output-container">
-      <div class="output-area">
+      <div class="output-area" role="status" :aria-busy="isTyping" aria-atomic="true">
         <span class="terminal-text">{{ displayText }}</span>
         <span v-if="text" class="cursor" :class="{ typing: isTyping }"></span>
       </div>
       <button
+        aria-label="Copy output"
         :disabled="!text"
         :class="[
           'copy-button',
           {
-            copied: showCopied,
+            copied: copied === true,
             disabled: !text,
           },
         ]"
@@ -19,13 +20,21 @@
       >
         <CyberIcon type="copy" size="18" />
       </button>
-      <div v-if="showCopied" class="copy-tooltip">Copied!</div>
+      <div
+        v-if="copied !== undefined"
+        role="status"
+        class="copy-tooltip"
+        :class="{ failed: !copied }"
+      >
+        {{ copied ? 'Copied!' : 'Copy failed' }}
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
+import { copyText } from '@/utils/clipboard'
 import CyberIcon from './icons/CyberIcon.vue'
 
 interface Props {
@@ -55,20 +64,29 @@ function useTypewriter(speed: number = 50) {
       return
     }
 
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || newText.length > 60) {
+      displayText.value = newText
+      isTyping.value = false
+      return
+    }
+    const characters = Array.from(newText)
     isTyping.value = true
     displayText.value = ''
 
+    const start = performance.now()
+    const interval = Math.max(1, Math.min(speed, 300 / characters.length))
     let i = 0
     currentTimer = setInterval(() => {
-      displayText.value += newText[i]
-      i++
+      // A throttled timer should skip missed frames instead of extending the reveal.
+      i = Math.max(i + 1, Math.floor((performance.now() - start) / interval))
+      displayText.value = characters.slice(0, i).join('')
 
-      if (i >= newText.length) {
+      if (i >= characters.length) {
         clearInterval(currentTimer!)
         currentTimer = null
         isTyping.value = false
       }
-    }, speed)
+    }, interval)
   }
 
   const clearText = () => {
@@ -104,44 +122,17 @@ watch(
   { immediate: true },
 )
 
-// Copy text to clipboard
-const showCopied = ref(false)
+const copied = ref<boolean>()
+let copyTimer: ReturnType<typeof setTimeout>
+onUnmounted(() => clearTimeout(copyTimer))
 
 const handleCopy = async () => {
-  console.debug('Copying text')
-
   if (!props.text) return
-
-  try {
-    // Try modern clipboard API first
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(props.text)
-    } else {
-      // Fallback for non-secure contexts
-      const textArea = document.createElement('textarea')
-      try {
-        textArea.value = props.text
-        textArea.style.position = 'fixed'
-        textArea.style.left = '-999999px'
-        textArea.style.top = '-999999px'
-        document.body.appendChild(textArea)
-        textArea.focus()
-        textArea.select()
-        document.execCommand('copy')
-      } finally {
-        textArea.remove()
-      }
-    }
-
-    showCopied.value = true
-
-    // Hide tooltip after 2 seconds
-    setTimeout(() => {
-      showCopied.value = false
-    }, 2000)
-  } catch (err) {
-    console.error('Failed to copy text: ', err)
-  }
+  copied.value = await copyText(props.text)
+  clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    copied.value = undefined
+  }, 2000)
 }
 </script>
 
@@ -306,6 +297,10 @@ const handleCopy = async () => {
   letter-spacing: 1px;
   animation: tooltipFade 2s ease-in-out;
   z-index: 10;
+}
+
+.copy-tooltip.failed {
+  background: var(--cryptotron-neon-magenta);
 }
 
 @keyframes tooltipFade {

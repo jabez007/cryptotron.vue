@@ -1,6 +1,18 @@
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.form-row .cipher-input {
+  height: 3.25rem;
+}
+
 .form-control {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 4px;
 }
 

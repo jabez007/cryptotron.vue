@@ -1,8 +1,8 @@
 <template>
   <div class="form-row">
     <div class="form-control">
-      <label class="control-label">Alpha Value:</label>
-      <select class="cipher-input" v-model.lazy.number="alpha.value">
+      <label :for="alphaId" class="control-label">Alpha Value:</label>
+      <select :id="alphaId" class="cipher-input" v-model.lazy.number="alpha.value">
         <option disabled value="">-- Choose a number --</option>
         <option v-for="num in coprimeNumbers" :key="num" :value="num">
           {{ num }}
@@ -13,8 +13,15 @@
       </div>
     </div>
     <div class="form-control">
-      <label class="control-label">Beta Value:</label>
-      <input class="cipher-input" type="number" v-model.lazy.number="beta.value" min="0" max="25" />
+      <label :for="betaId" class="control-label">Beta Value:</label>
+      <input
+        :id="betaId"
+        class="cipher-input"
+        type="number"
+        v-model.lazy.number="beta.value"
+        min="0"
+        max="25"
+      />
       <div v-if="beta.hasError" class="error-messages">
         <p v-for="error in beta.errors" :key="error">{{ error }}</p>
       </div>
@@ -23,7 +30,11 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { useCipherKey, validationRules } from './mixin'
+
+const alphaId = useId()
+const betaId = useId()
 
 interface AffineCipherKey {
   alpha: number
@@ -67,16 +78,4 @@ const beta = createPropertyComputed('beta')
 
 <style scoped>
 @import '@/assets/cipher-key.css';
-
-.form-row {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-around;
-  flex-wrap: wrap;
-}
-
-.form-control {
-  margin: 1rem;
-  min-width: 13rem;
-}
 </style>

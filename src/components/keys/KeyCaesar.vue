@@ -1,7 +1,15 @@
 <template>
   <div class="form-control">
     <label class="control-label">Shift Value:</label>
-    <input class="cipher-input" type="number" v-model.lazy.number="shift.value" min="1" max="25" />
+    <input
+      class="cipher-input"
+      aria-label="Shift value"
+      type="number"
+      v-model.lazy.number="shift.value"
+      min="0"
+      max="25"
+    />
+    <input aria-label="Adjust shift" type="range" min="0" max="25" v-model.number="shift.value" />
     <div v-if="shift.hasError" class="error-messages">
       <p v-for="error in shift.errors" :key="error">{{ error }}</p>
     </div>
@@ -37,4 +45,8 @@ const shift = createPropertyComputed('shift')
 
 <style scoped>
 @import '@/assets/cipher-key.css';
+input[type='range'] {
+  flex: 2;
+  min-width: 120px;
+}
 </style>

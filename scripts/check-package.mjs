@@ -3,6 +3,7 @@
 // import, and at compile time through tsc under node16, nodenext, and bundler.
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +27,6 @@ const requireCheck = `
 const { createRouter, createMemoryHistory } = require('vue-router');
 const plugin = require('${name}');
 ${pluginCheck('require')}
-require.resolve('${name}/style.css');
 `;
 const importCheck = `
 import { createRouter, createMemoryHistory } from 'vue-router';
@@ -52,6 +52,40 @@ const typeChecks = [
   ['nodenext', 'nodenext.mts', 'NodeNext', 'NodeNext', 'lib/types/index.d.ts'],
   ['bundler', 'bundler.ts', 'ESNext', 'Bundler', 'lib/types/index.d.ts'],
 ];
+
+// A remote @import can prevent the parent app from loading the entire route.
+async function checkFonts(consumerRoot) {
+  const consumer = createRequire(join(consumerRoot, 'package.json'));
+  const stylesheet = consumer.resolve(`${name}/style.css`);
+  const css = await readFile(stylesheet, 'utf8');
+  if (/fonts\.(googleapis|gstatic)\.com/i.test(css)) {
+    throw new Error('Packaged CSS still depends on Google Fonts.');
+  }
+  const faces = css.match(/@font-face\s*\{[^}]+\}/gi) ?? [];
+  for (const folder of ['orbitron', 'space-mono']) {
+    const license = join('licenses', folder, 'OFL.txt');
+    const packed = await readFile(join(dirname(stylesheet), license));
+    if (!packed.equals(await readFile(join(projectRoot, 'public', license)))) {
+      throw new Error(`Incorrect font license: ${license}`);
+    }
+  }
+  await checkFace(faces, 'Orbitron', '400 900', 'orbitron/orbitron-latin-wght-normal.woff2');
+  for (const weight of ['400', '700']) {
+    for (const subset of ['latin', 'latin-ext', 'vietnamese']) {
+      await checkFace(faces, 'Space Mono', weight, `space-mono/space-mono-${subset}-${weight}-normal.woff2`);
+    }
+  }
+}
+
+// Match the original WOFF2 bytes to the right family and weight in the installed CSS.
+async function checkFace(faces, family, weight, file) {
+  const data = await readFile(join(projectRoot, 'src', 'assets', 'fonts', file), 'base64');
+  const face = faces.find((rule) => rule.includes(`base64,${data}`));
+  const actualWeight = face?.match(/font-weight:\s*([^;}]+)/)?.[1].trim();
+  if (!face?.includes(family) || actualWeight !== weight) {
+    throw new Error(`Expected embedded ${family} ${weight} face: ${file}`);
+  }
+}
 
 const temporaryRoot = await mkdtemp(join(tmpdir(), 'check-package-'));
 const run = (command, args, cwd, capture = false) => execFileSync(command, args, {
@@ -84,6 +118,8 @@ try {
     ...consumerTypes,
   ], consumerRoot);
 
+  await checkFonts(consumerRoot);
+  console.log(`${name}: embedded fonts and licenses verified`);
   run(process.execPath, ['--input-type=commonjs', '--eval', requireCheck], consumerRoot);
   run(process.execPath, ['--input-type=module', '--eval', importCheck], consumerRoot);
 
