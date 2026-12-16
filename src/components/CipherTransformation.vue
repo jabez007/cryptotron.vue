@@ -10,8 +10,9 @@ const props = defineProps<{
   reverse: boolean
 }>()
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+// Uppercasing first would turn an untouched ß into two extra steps.
 const letters = (text: string) =>
-  props.type === 'vigenere'
+  ['caesar', 'affine', 'vigenere'].includes(props.type)
     ? text.replace(/[^a-zA-Z]/g, '').toUpperCase()
     : text.toUpperCase().replace(/[^A-Z]/g, '')
 const keyword = computed(() => letters(String(props.config.keyword || '')))

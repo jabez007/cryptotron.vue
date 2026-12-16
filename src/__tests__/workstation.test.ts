@@ -8,7 +8,7 @@ import Polybius from '@/views/PolybiusView.vue'
 import Bacon from '@/views/BaconView.vue'
 import KeyCaesar from '@/components/keys/KeyCaesar.vue'
 import CipherTransformation from '@/components/CipherTransformation.vue'
-import { vigenere } from '@jabez007/cryptotron.js/lite'
+import { affine, caesar, vigenere } from '@jabez007/cryptotron.js/lite'
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
@@ -146,6 +146,26 @@ it('discards a recovered result if input changes before the key update completes
   await view.vm.$nextTick()
   expect(view.find('.recovered').exists()).toBe(false)
   expect(view.text()).not.toContain('HELLO')
+  view.unmount()
+})
+
+it.each([
+  { type: 'caesar', config: { shift: 1 }, last: 'C' },
+  { type: 'affine', config: { alpha: 5, beta: 1 }, last: 'G' },
+] as const)('shows only letters transformed by $type', async ({ type, config, last }) => {
+  const encrypt = type === 'caesar' ? caesar.encrypt(config) : affine.encrypt(config)
+  const plain = 'aßB'
+  const encoded = encrypt(plain)
+  expect(encoded).toBe('bß' + last)
+  const view = mount(CipherTransformation, {
+    props: { type, config, plain, encoded, reverse: false },
+  })
+  expect(view.get('.toolbar').text()).toContain('1 / 2')
+  expect(view.get('.pair').text()).toBe('A → B')
+  await view.get('[aria-keyshortcuts=n]').trigger('click')
+  expect(view.get('.pair').text()).toBe('B → ' + last)
+  await view.setProps({ plain: 'ß', encoded: encrypt('ß') })
+  expect(view.find('.visual').exists()).toBe(false)
   view.unmount()
 })
 
