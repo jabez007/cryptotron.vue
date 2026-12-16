@@ -687,7 +687,7 @@ if (session) {
 .configuration {
   padding: 0.7rem 1rem;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 1rem;
 }
@@ -696,16 +696,20 @@ if (session) {
   cursor: pointer;
   font-weight: bold;
 }
-.configuration :deep(.form-control) {
-  display: flex;
+.configuration > :deep(.form-control) {
   flex-flow: row wrap;
   align-items: center;
   gap: 0.65rem;
 }
-.configuration :deep(.form-control .cipher-input) {
+.configuration > :deep(.form-control .cipher-input) {
   width: auto;
   min-width: 0;
   flex: 1 1 10rem;
+}
+.configuration > :deep(.control-group) {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 0;
 }
 .configuration :deep(.control-label) {
   margin-bottom: 0;

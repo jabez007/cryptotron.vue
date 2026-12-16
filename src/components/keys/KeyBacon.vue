@@ -21,17 +21,14 @@
       </div>
     </div>
 
-    <div class="form-control bacon-key-action">
-      <label class="control-label control-label-spacer" aria-hidden="true">Actions</label>
-      <button
-        class="cipher-button bacon-generate-button"
-        type="button"
-        @click="emit('generate-cover')"
-        :disabled="generateDisabled"
-      >
-        Generate Cover (g)
-      </button>
-    </div>
+    <button
+      class="cipher-button bacon-generate-button"
+      type="button"
+      @click="emit('generate-cover')"
+      :disabled="generateDisabled"
+    >
+      Generate Cover (g)
+    </button>
   </div>
 
   <div class="form-control">
@@ -102,18 +99,14 @@ const localExportMode = computed({
 @import '@/assets/cipher-key.css';
 
 .bacon-key-row {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
-  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
 }
 
 .bacon-key-mode {
-  min-width: 0;
-}
-
-.bacon-key-action {
-  align-self: end;
+  flex: 1 1 12rem;
 }
 
 .mode-selector {
@@ -137,23 +130,7 @@ const localExportMode = computed({
   color: #000;
 }
 
-.control-label-spacer {
-  visibility: hidden;
-}
-
-.bacon-generate-button {
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .bacon-key-row {
-    grid-template-columns: 1fr;
-  }
-
-  .control-label-spacer {
-    display: none;
-  }
-
+@container (max-width: 480px) {
   .bacon-generate-button {
     width: 100%;
   }

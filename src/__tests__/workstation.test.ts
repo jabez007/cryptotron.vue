@@ -2,6 +2,8 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import CipherCard from '@/components/CipherCard.vue'
 import CipherOutput from '@/components/CipherOutput.vue'
+import Affine from '@/views/AffineView.vue'
+import Polybius from '@/views/PolybiusView.vue'
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
@@ -19,6 +21,31 @@ function card() {
     },
   })
 }
+
+it('links paired key labels to the right control across tabs and duplicate panes', () => {
+  const view = mount(
+    {
+      components: { Affine, Polybius },
+      template: '<Affine /><Affine /><Polybius />',
+    },
+    { attachTo: document.body },
+  )
+  try {
+    const editors = view.findAll('.configuration')
+    expect(editors).toHaveLength(6)
+    for (const editor of editors) {
+      const fields = editor.findAll('.form-control')
+      expect(fields).toHaveLength(2)
+      for (const field of fields) {
+        expect(field.get<HTMLLabelElement>('label').element.control).toBe(
+          field.get('.cipher-input').element,
+        )
+      }
+    }
+  } finally {
+    view.unmount()
+  }
+})
 
 it('excludes inactive tabs from keyboard navigation', async () => {
   const view = card()
