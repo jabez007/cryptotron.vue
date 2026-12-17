@@ -306,6 +306,67 @@ code:last-child {
   margin: 1rem 0 1.45rem;
   max-width: 46ch;
 }
+@container cryptotron-session (min-width: 1360px) and (min-height: 750px) {
+  /* Keep search in place as filtering changes the number of rows. */
+  .library {
+    margin-block-start: clamp(0px, 24cqh - 158px, 11em);
+  }
+  .tools,
+  .recent {
+    margin-bottom: 1.2em;
+  }
+  .tools label {
+    padding: 0.6em 1.1em;
+  }
+  .library-grid {
+    gap: 1.4em;
+    align-items: stretch;
+  }
+  h1 {
+    font-size: 1.2em;
+    padding: 0 1.1em 0.8em;
+  }
+  .family {
+    font-size: 0.95em;
+  }
+  .list button {
+    padding: clamp(0.52em, 1.5cqh - 4px, 1.05em) 1.2em;
+    gap: 1.15em;
+  }
+  .list small,
+  .list kbd {
+    font-size: 0.88em;
+  }
+  .list button[aria-pressed='true'] kbd {
+    font-size: 1.45em;
+  }
+  .preview.pane {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    padding: 2.2em;
+  }
+  h2 {
+    font-size: 2.6em;
+    margin: 0.3em 0 0.6em;
+  }
+  .scope {
+    width: 100%;
+    padding: 1.35em;
+  }
+  .scope input,
+  code {
+    font-size: 1.46em;
+  }
+  .signal {
+    height: 4.2em;
+    margin: 1em 0;
+  }
+  .preview p {
+    margin: 1.35em 0 1.65em;
+  }
+}
 @container (max-width:850px) {
   .list small {
     display: none;
