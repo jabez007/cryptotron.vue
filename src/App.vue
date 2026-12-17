@@ -174,13 +174,14 @@ watch(
 const drafts = readDrafts()
 workspace.remember = !!drafts
 const draftsSaved = ref(!!drafts)
-for (const [id, { label, lastUsed, ...draft }] of Object.entries(drafts ?? {})) {
+for (const [id, { label, ...draft }] of Object.entries(drafts ?? {})) {
+  // Older drafts included a timestamp for the former Recent list.
+  delete draft.lastUsed
   const entry = destinations.find((item) => item.name === 'cryptotron-' + technique(id))
   if (entry && technique(id) !== 'home' && /^[a-z-]+(~[1-9]\d*)?$/.test(id))
     workspace.sessions.push({
       id,
       label: label || entry.label,
-      lastUsed,
       view: null,
       draft,
       mode: 'Normal',
@@ -190,9 +191,7 @@ for (const [id, { label, lastUsed, ...draft }] of Object.entries(drafts ?? {})) 
 }
 watch(
   () =>
-    workspace.remember
-      ? workspace.sessions.map((item) => [item.id, item.label, item.lastUsed, item.draft])
-      : null,
+    workspace.remember ? workspace.sessions.map((item) => [item.id, item.label, item.draft]) : null,
   () => {
     draftsSaved.value = saveDrafts(workspace) && workspace.remember
   },
@@ -319,7 +318,6 @@ watch(
     }
     workspace.zoom = false
     workspace.active = id
-    if (active.value) active.value.lastUsed = Date.now()
     closeMenu()
   },
   { immediate: true },

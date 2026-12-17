@@ -42,4 +42,19 @@ watch(
   max-width: 1240px;
   margin-inline: auto;
 }
+
+/* Only a single pane (including a zoomed split) can use the full workspace. */
+#app-content:not(.split) .session-pane {
+  container: cryptotron-session / size;
+}
+@container cryptotron-session (min-width: 1360px) and (min-height: 750px) {
+  .session-pane > :deep(:is(.library, .cipher-content)) {
+    font-size: clamp(15px, min(10px + 0.86cqh, 9px + 0.55cqw), 26px);
+    max-width: clamp(1240px, min(84cqw, 92em), 2450px);
+  }
+  .session-pane :deep(:is(.library, .cipher-content) :is(.tool, .cipher-button)) {
+    font-size: 0.9em;
+    padding: 0.72em 1.15em;
+  }
+}
 </style>

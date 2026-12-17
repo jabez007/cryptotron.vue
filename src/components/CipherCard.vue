@@ -776,6 +776,66 @@ if (session) {
 .result {
   overflow-wrap: anywhere;
 }
+@container cryptotron-session (min-width: 1360px) and (min-height: 750px) {
+  /* Leave room for the transformation without moving the controls when it appears. */
+  .cipher-content {
+    margin-block-start: clamp(0px, 16cqh - 100px, 9em);
+  }
+  .page-title {
+    font-size: 2.1em;
+    margin-bottom: 0.6em;
+  }
+  .tab-navigation {
+    margin-bottom: 1.2em;
+  }
+  .tab-button {
+    padding: 0.72em 1.45em;
+  }
+  .workspace,
+  .workspace .readout {
+    gap: 1.25em;
+  }
+  .readout .pane {
+    padding: 1.25em;
+  }
+  .workspace .configuration {
+    padding: 0.92em 1.25em;
+    gap: 1.4em;
+  }
+  /* Cover text needs a full editor alongside the message and live preview. */
+  .workspace:has(.configuration[open] textarea) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .workspace:has(.configuration[open] textarea) .readout {
+    display: contents;
+  }
+  .configuration[open]:has(textarea) {
+    display: block;
+  }
+  .configuration[open]:has(textarea) summary {
+    margin-bottom: 0.8em;
+  }
+  .configuration :deep(:is(.cipher-select, .cipher-input)) {
+    font-size: 1em;
+  }
+  .workspace :deep(.control-label) {
+    font-size: 0.88em;
+  }
+  .readout :deep(:is(.cipher-textarea, .output-area)) {
+    font-size: 1.05em;
+    min-height: clamp(120px, 42cqh - 200px, 22em);
+    padding: 1em;
+  }
+  .readout .cipher-textarea {
+    transition-property: border-color, box-shadow;
+  }
+  .readout :deep(.output-area) {
+    padding-right: 3em;
+  }
+  .readout .button-group {
+    margin-top: 0.9em;
+  }
+}
 @container (max-width:660px) {
   .configuration {
     display: block;
