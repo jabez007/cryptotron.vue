@@ -1,0 +1,1 @@
+import{g as p,h as c}from"./workspace-Fn-StdL_.js";function f(o){const{cipherAlphabet:e}=o;if(new Set(e.toUpperCase()).size!==26)throw new Error("Cipher alphabet must be exactly 26 unique characters");const s=e.toUpperCase();return p(t=>{const a=c(t),n=t.toUpperCase().charCodeAt(0)-65,r=s.charAt(n);return a===65?r:r.toLowerCase()})}export{f as e};
