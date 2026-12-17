@@ -1,18 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { library, matches, movement } from '@/library'
-import { useSession, workspaceKey, windowRoute } from '@/workspace'
+import { useSession } from '@/workspace'
 
 const router = useRouter()
 const session = useSession()
-const workspace = inject(workspaceKey, null)
-const recent = computed(() =>
-  workspace?.sessions
-    .filter((item) => item.id !== 'home')
-    .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
-    .slice(0, 4),
-)
 const query = ref('')
 const list = ref<HTMLElement>()
 const search = ref<HTMLInputElement>()
@@ -92,17 +85,6 @@ if (session) {
         Intercepts
       </button>
     </div>
-    <div v-if="recent?.length" class="recent">
-      Sessions
-      <button
-        v-for="item in recent"
-        :key="item.id"
-        class="tool"
-        @click="router.push(windowRoute(item.id))"
-      >
-        {{ item.label }}
-      </button>
-    </div>
     <div class="library-grid">
       <div class="catalog pane">
         <h1>
@@ -161,21 +143,15 @@ if (session) {
 <style scoped>
 .tools,
 .tools label,
-.recent,
 h1,
 .list button {
   display: flex;
   align-items: center;
   gap: 0.85rem;
 }
-.tools,
-.recent {
+.tools {
   margin-bottom: 1rem;
   flex-wrap: wrap;
-}
-.recent button {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 .tools label {
   flex: 1;
@@ -311,8 +287,7 @@ code:last-child {
   .library {
     margin-block-start: clamp(0px, 24cqh - 158px, 11em);
   }
-  .tools,
-  .recent {
+  .tools {
     margin-bottom: 1.2em;
   }
   .tools label {
@@ -365,6 +340,16 @@ code:last-child {
   }
   .preview p {
     margin: 1.35em 0 1.65em;
+  }
+}
+@container (min-width: 661px) {
+  /* Let short windows use the space between rows before scrolling the list. */
+  .list {
+    display: flex;
+    flex-direction: column;
+  }
+  .list > button {
+    min-height: 2rem;
   }
 }
 @container (max-width:850px) {

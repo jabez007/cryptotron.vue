@@ -584,6 +584,10 @@ describe('workstation', () => {
     await app.get('input[type=checkbox]').setValue(true)
     await flushPromises()
     app.unmount()
+    const saved = readDrafts()!
+    expect(saved.caesar).not.toHaveProperty('lastUsed')
+    saved.caesar.lastUsed = 123
+    localStorage.setItem('cryptotron.sessions.v1', JSON.stringify(saved))
     app = start()
     await flushPromises()
     expect(app.get('.current').attributes('aria-label')).toBe('Night shift')
@@ -595,7 +599,15 @@ describe('workstation', () => {
     expect(app.get<HTMLInputElement>('.current input[type=number]').element.value).toBe('3')
     await router.push('/')
     await flushPromises()
-    expect(app.findAll('.recent button').map((b) => b.text())).toEqual(['Caesar', 'Night shift'])
+    expect(app.get('.library').text()).not.toContain('Night shift')
+    const sessions = app.findAll('header .windows button')
+    expect(sessions).toHaveLength(2)
+    expect(sessions[1].text()).toContain('Night shift')
+    await sessions[1].trigger('click')
+    await flushPromises()
+    expect(app.get('.current').attributes('aria-label')).toBe('Night shift')
+    expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('WORLD')
+    expect(readDrafts()?.caesar).not.toHaveProperty('lastUsed')
     app.unmount()
   })
   it('restores an open cipher and its state through the router', async () => {
