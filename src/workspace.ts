@@ -65,6 +65,7 @@ export function nextWindow(sessions: Session[], type: string) {
   return type + '~' + number
 }
 
+// Accept lastUsed from older drafts so App.vue can restore them and discard the timestamp.
 type SavedDraft = Draft & { label?: string; lastUsed?: number }
 
 const storageKey = 'cryptotron.sessions.v1'

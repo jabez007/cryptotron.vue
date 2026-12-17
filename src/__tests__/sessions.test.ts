@@ -593,6 +593,12 @@ describe('workstation', () => {
     expect(app.get('.current').attributes('aria-label')).toBe('Night shift')
     expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('WORLD')
     expect(app.get<HTMLInputElement>('.current input[type=number]').element.value).toBe('7')
+    // Save while Caesar is still unopened. Opening it can replace the restored draft.
+    await app.get('.current textarea').setValue('WORLDS')
+    await flushPromises()
+    const resaved = readDrafts()!
+    expect(resaved.caesar.encrypt).toBe('HELLO')
+    expect(resaved.caesar).not.toHaveProperty('lastUsed')
     await router.push('/caesar')
     await flushPromises()
     expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('HELLO')
@@ -606,8 +612,7 @@ describe('workstation', () => {
     await sessions[1].trigger('click')
     await flushPromises()
     expect(app.get('.current').attributes('aria-label')).toBe('Night shift')
-    expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('WORLD')
-    expect(readDrafts()?.caesar).not.toHaveProperty('lastUsed')
+    expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('WORLDS')
     app.unmount()
   })
   it('restores an open cipher and its state through the router', async () => {
