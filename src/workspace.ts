@@ -11,7 +11,6 @@ export type Draft = {
 export interface Session {
   id: string
   label: string
-  lastUsed?: number
   view: Component | null
   mode: string
   hints: string
@@ -66,6 +65,7 @@ export function nextWindow(sessions: Session[], type: string) {
   return type + '~' + number
 }
 
+// Accept lastUsed from older drafts so App.vue can restore them and discard the timestamp.
 type SavedDraft = Draft & { label?: string; lastUsed?: number }
 
 const storageKey = 'cryptotron.sessions.v1'
@@ -130,7 +130,7 @@ export function saveDrafts(workspace: ReturnType<typeof createWorkspace>) {
   if (!workspace.remember) return writeSetting(workspace, storageKey, null)
   const drafts: Record<string, SavedDraft> = {}
   for (const session of workspace.windows) {
-    drafts[session.id] = { ...session.draft, label: session.label, lastUsed: session.lastUsed }
+    drafts[session.id] = { ...session.draft, label: session.label }
   }
   try {
     return writeSetting(workspace, storageKey, JSON.stringify(drafts))
