@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
 import { caesar, railFence, vigenere } from '@jabez007/cryptotron.js'
 import { useSession } from '@/workspace'
 
@@ -39,6 +39,9 @@ const session = useSession()
 if (session) {
   session.mode = 'Intercept'
   session.hints = 'Inspect frequencies · Identify the cipher · Recover the message'
+  watchEffect(() => {
+    session.hasUnsavedAnswer = Boolean(guess.value || answer.value)
+  })
 }
 watch(selected, () => {
   guess.value = ''

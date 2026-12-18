@@ -34,21 +34,19 @@ shortcuts for the active tool and mode.
 | `Space h`, `Space l` | Focus the previous or next pane in the split |
 | `Space p`, `Space n` | Switch to the previous or next session in the top bar |
 | `Space 1` through `Space 9` | Jump to a session by its number |
-| `Space s` | Open the session picker. Use `j` and `k` to move, then Enter to switch |
-| `Space w` | Open the Window menu to move focus with `h`, `j`, `k`, or `l` |
+| `Space s` | Open the session picker. Use `j` and `k` to move, Enter to switch, or `d` to close the highlighted session |
+| `Space q`, `:q`, `:close` | Close the active session |
 | `Space z` | Zoom or restore the current pane in a split |
 | `Esc` | Leave a field, dismiss a dialog, undo zoom, exit a split, or return home |
 | `:` | Open the command line. Use Tab to complete, ↑ to recall, and Enter to run |
 
-Press Space, then `w`, then a direction. In a single cipher, `h` focuses the
-input, `k` the key summary, and `j` or `l` the result. In a split, `h` or `k`
-moves to the previous pane and `j` or `l` to the next. Esc cancels the menu.
 Avoid `Ctrl+w`. It can close the browser tab.
 
 ### Cipher pages
 
 Use `1`, `2`, or `3` for Theory, Encrypt, or Decrypt. Press `i` to enter a
-message or `k` to edit a key. Press `Esc` to return to Normal mode.
+message, `k` to edit a key, or `o` to focus the output. These keys work in the
+active pane of a split, too. Press `Esc` to return to Normal mode.
 
 | Keys | Action in Normal mode |
 | --- | --- |
@@ -110,6 +108,15 @@ and keep the sessions open.
 Press `Space s` to switch, rename, or close sessions. **New** opens another
 session for the active cipher. Closing a session renumbers the remaining
 sessions. The top bar lists all open sessions, including when you're on Home.
+
+Press `Space q` to close the active session. In a split, focus moves to
+the next pane. Otherwise, it moves to the next numbered session. Closing
+the last session returns you to Home.
+
+If a session contains a message, a changed key, an edited chain, or an
+Intercepts answer, CryptoTron asks before closing it. Press `y` to discard
+your work, including any saved draft. Press `n` or `Esc` to cancel.
+Use `:q!` to skip confirmation.
 
 By default, reloading clears drafts. If you have unsaved text, key changes,
 or chain edits, CryptoTron asks the browser to warn you before closing or

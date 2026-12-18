@@ -2,7 +2,7 @@ import { nextTick, ref } from 'vue'
 import { destinations, library, normalize } from './library'
 import { adjacent, type createWorkspace, nextWindow, technique } from './workspace'
 
-export type Deck = 'help' | 'leader' | 'window' | 'sessions' | 'command' | 'search'
+export type Deck = 'help' | 'leader' | 'sessions' | 'command' | 'search'
 interface LeaderChoice {
   keys: string[]
   command: string
@@ -15,12 +15,14 @@ export function leader({ active, panes, zoom }: ReturnType<typeof createWorkspac
     { keys: ['p'], command: 'previous', label: 'Previous session' },
     { keys: ['n'], command: 'next', label: 'Next session' },
     { keys: ['s'], command: 'sessions', label: 'Pick session' },
-    { keys: ['w'], command: 'window', label: 'Window' },
+  ]
+  if (active !== 'home') choices.push({ keys: ['q'], command: 'q', label: 'Close session' })
+  choices.push(
     { keys: ['c', '/'], command: 'search', label: 'Find cipher' },
     { keys: ['b'], command: 'builder', label: 'Chain builder' },
     { keys: ['t'], command: 'crt', label: 'Toggle CRT' },
     { keys: ['?'], command: 'help', label: 'Keyboard help' },
-  ]
+  )
   const previous = adjacent(panes, active, -1)
   const next = adjacent(panes, active, 1)
   if (previous && next) {
@@ -41,30 +43,6 @@ export function leader({ active, panes, zoom }: ReturnType<typeof createWorkspac
   return choices
 }
 
-export function windowChoices({
-  active,
-  split,
-}: ReturnType<typeof createWorkspace>): LeaderChoice[] {
-  if (!split && library.some((item) => item.id === technique(active))) {
-    return [
-      { keys: ['h'], command: 'focus input', label: 'Input' },
-      { keys: ['j', 'l'], command: 'focus result', label: 'Result' },
-      { keys: ['k'], command: 'focus key', label: 'Key summary' },
-    ]
-  }
-  return [
-    {
-      keys: ['h', 'k'],
-      command: split ? 'previous-pane' : 'previous',
-      label: split ? 'Previous pane' : 'Previous session',
-    },
-    {
-      keys: ['j', 'l'],
-      command: split ? 'next-pane' : 'next',
-      label: split ? 'Next pane' : 'Next session',
-    },
-  ]
-}
 export const themes = ['cyber', 'phosphor', 'amber', 'ice', 'ghost']
 
 export function resolveId(name: string) {
@@ -82,6 +60,7 @@ export function useCommands(
   open: (id: string) => Promise<unknown>,
   toggleCrt: () => void,
   focusPane: () => void,
+  closeSession: (id: string, force: boolean) => Promise<void>,
 ) {
   const deck = ref<Deck>()
   const history = ref<string[]>([])
@@ -157,12 +136,16 @@ export function useCommands(
     const [action, ...args] = text.split(/\s+/)
     const arg = args.join(' ')
     const original = workspace.active
-    if (deck.value === 'command' && history.value[0] !== text)
+    if (deck.value === 'command' && action !== 'q!' && history.value[0] !== text)
       history.value = [text, ...history.value].slice(0, 50)
     closeDeck()
     await nextTick()
     try {
-      if (action === 'rename') rename(arg.trim())
+      if (action === 'q' || action === 'close' || action === 'q!') {
+        if (arg) throw Error('Close takes no arguments')
+        if (original === 'home') throw Error('Use Space s to close a session from Home')
+        await closeSession(original, action === 'q!')
+      } else if (action === 'rename') rename(arg.trim())
       else if (['open', 'split', 'new'].includes(action)) await openWindow(action, arg)
       else if (action === 'chain') {
         const ids = arg.split('|').map(resolveId)
@@ -179,13 +162,7 @@ export function useCommands(
         workspace.zoom = !workspace.zoom
       } else if (['next', 'previous', 'next-pane', 'previous-pane'].includes(action))
         await cycle(action.startsWith('next') ? 1 : -1, action.endsWith('-pane'))
-      else if (
-        action === 'window' ||
-        action === 'help' ||
-        action === 'sessions' ||
-        action === 'search'
-      )
-        show(action)
+      else if (action === 'help' || action === 'sessions' || action === 'search') show(action)
       else if (['focus', 'set', 'encrypt', 'decrypt', 'crack', 'clear', 'yank'].includes(action))
         runSession(original, action, arg)
       else throw Error('Unknown command. Press ? for help.')

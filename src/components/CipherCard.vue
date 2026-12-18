@@ -531,6 +531,7 @@ const actions: Record<string, () => void> = {
   '3': () => switchTab('decrypt'),
   i: () => edit(false),
   k: () => edit(true),
+  o: () => focusRegion('result'),
   e: () => {
     switchTab('encrypt')
     encrypt()
@@ -591,12 +592,13 @@ if (session) {
     session.hints = isInsertMode.value
       ? 'Esc  Normal'
       : cipherActiveTab.value === 'theory'
-        ? '2 Encrypt   3 Decrypt   i Write'
+        ? '2 Encrypt   3 Decrypt   i Input   k Key   o Output'
         : [
             'i Input',
             cipherActiveTab.value === 'encrypt' || props.showCipherKeyOnDecrypt ? 'k Key' : '',
             cipherActiveTab.value === 'encrypt' ? 'e Encrypt' : 'd Decrypt',
             cipherActiveTab.value === 'decrypt' && props.crackAlgorithm ? 'c Crack' : '',
+            'o Output',
             'x Clear',
             'y Yank',
             cipher && cipherActiveTab.value === 'encrypt' ? special[cipher] : '',

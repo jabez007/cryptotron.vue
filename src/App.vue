@@ -132,10 +132,28 @@
       :history="history"
       @close="closeDeck"
       @execute="execute"
-      @discard="discard"
+      @discard="closeSession"
       @switch="switchWindow"
       @remember="workspace.remember = $event"
     />
+    <LabDialog
+      v-if="pendingClose"
+      class="close-session"
+      :label="'Close ' + pendingClose.label + '?'"
+      @close="pendingClose = undefined"
+      @keydown="handleCloseKey"
+    >
+      <section>
+        <h2>Close {{ pendingClose.label }}?</h2>
+        <p>This will discard your work in this session and remove any saved draft.</p>
+        <div>
+          <button class="tool" autofocus @click="pendingClose = undefined">
+            <kbd>n</kbd> Cancel
+          </button>
+          <button class="tool danger" @click="confirmClose"><kbd>y</kbd> Discard</button>
+        </div>
+      </section>
+    </LabDialog>
   </div>
 </template>
 
@@ -151,6 +169,7 @@ import {
   readDrafts,
   readSetting,
   saveDrafts,
+  type Session,
   writeSetting,
   workspaceKey,
   technique,
@@ -159,6 +178,7 @@ import {
 import { destinations, library, movement } from '@/library'
 import SessionPane from './components/SessionPane.vue'
 import CommandDeck from './components/CommandDeck.vue'
+import LabDialog from './components/LabDialog.vue'
 import { themes, useCommands } from './commands'
 
 const router = useRouter()
@@ -201,12 +221,11 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
   event.preventDefault()
   event.returnValue = true
 }
+function hasDraft({ draft }: Session) {
+  return Boolean(draft.encrypt || draft.decrypt || draft.key || draft.graph)
+}
 watch(
-  () =>
-    !draftsSaved.value &&
-    workspace.windows.some(
-      ({ draft }) => draft.encrypt || draft.decrypt || draft.key || draft.graph,
-    ),
+  () => !draftsSaved.value && workspace.windows.some(hasDraft),
   (unsaved, _, onCleanup) => {
     if (!unsaved) return
     window.addEventListener('beforeunload', warnBeforeUnload)
@@ -322,7 +341,25 @@ watch(
   },
   { immediate: true },
 )
-async function discard(id: string) {
+const pendingClose = ref<Session>()
+function handleCloseKey(e: KeyboardEvent) {
+  if (e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.key === 'y') confirmClose()
+  else if (e.key === 'n') pendingClose.value = undefined
+  else return
+  e.preventDefault()
+}
+function confirmClose() {
+  if (pendingClose.value) closeSession(pendingClose.value.id, true)
+  pendingClose.value = undefined
+}
+async function closeSession(id: string, force = false) {
+  const session = workspace.windows.find((item) => item.id === id)
+  if (!session) return
+  if (!force && (hasDraft(session) || session.hasUnsavedAnswer)) {
+    pendingClose.value = session
+    return
+  }
   if (workspace.active === id) {
     const next = adjacent(workspace.panes, id, 1) ?? adjacent(workspace.windows, id, 1)
     await switchWindow(next?.id ?? 'home')
@@ -340,6 +377,7 @@ const { deck, show, closeDeck, history, execute, shortcut } = useCommands(
   open,
   toggleCrt,
   focusPane,
+  closeSession,
 )
 function handleMenuKey(e: KeyboardEvent) {
   if (e.key === 'Escape' || (e.altKey && e.key === 'm')) closeMenu()
@@ -423,6 +461,26 @@ const openIssues = () => {
 
 <style scoped>
 @import '@/assets/main.css';
+
+.close-session section {
+  padding: 1.2rem;
+  background: var(--cryptotron-card-bg);
+  border: 1px solid var(--error);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.close-session h2 {
+  font: 700 1.1rem var(--brand);
+}
+.close-session p {
+  margin: 1rem 0;
+}
+.close-session section div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
 
 /* CRT Screen Effects (Scoped) */
 .crt-overlay {

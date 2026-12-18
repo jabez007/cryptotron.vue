@@ -15,6 +15,7 @@ export interface Session {
   mode: string
   hints: string
   draft: Draft
+  hasUnsavedAnswer?: boolean
   run: (action: string, argument?: string) => void
 }
 
