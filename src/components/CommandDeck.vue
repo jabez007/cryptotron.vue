@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { destinations, library, matches, movement } from '@/library'
-import { leader, themes, windowChoices, type Deck } from '@/commands'
+import { leader, themes, type Deck } from '@/commands'
 import { type createWorkspace, technique } from '@/workspace'
 import LabDialog from './LabDialog.vue'
 
@@ -23,17 +23,31 @@ const active = computed(() =>
 const canCreate = computed(() =>
   library.some((item) => item.id === technique(props.workspace.active)),
 )
-const isKeyMenu = computed(() => props.page === 'leader' || props.page === 'window')
-const leaderChoices = computed(() =>
-  props.page === 'window' ? windowChoices(props.workspace) : leader(props.workspace),
-)
+const leaderChoices = computed(() => leader(props.workspace))
 const sessionList = ref<HTMLElement>()
+watch(
+  () => props.workspace.windows,
+  (rows, previous) => {
+    if (props.page !== 'sessions' || rows.length >= previous.length) return
+    if (!rows.length) return emit('close')
+    const removed = previous.findIndex((row, index) => row.id !== rows[index]?.id)
+    const buttons = sessionList.value?.querySelectorAll<HTMLButtonElement>('[aria-pressed]')
+    buttons?.[Math.min(removed, rows.length - 1)]?.focus()
+  },
+  { flush: 'post' },
+)
 const move = movement()
 function moveSession(e: KeyboardEvent) {
   if (e.target instanceof HTMLInputElement) return false
   const buttons = sessionList.value?.querySelectorAll<HTMLButtonElement>('[aria-pressed]')
   if (!buttons?.length) return false
-  const focused = Array.from(buttons).findIndex((button) => button === document.activeElement)
+  const focused = Array.from(buttons).findIndex((button) =>
+    button.parentElement?.contains(document.activeElement),
+  )
+  if (e.key === 'd' && focused >= 0) {
+    if (!e.repeat) emit('discard', props.workspace.windows[focused].id)
+    return true
+  }
   const current = props.workspace.windows.findIndex((item) => item.id === props.workspace.active)
   const start = focused < 0 ? Math.max(0, current) : focused
   const next = move(e.key, start, buttons.length)
@@ -44,7 +58,7 @@ function moveSession(e: KeyboardEvent) {
 function runLeader(key: string) {
   const choice = leaderChoices.value.find((item) => item.keys.includes(key))
   if (choice) emit('execute', choice.command)
-  else if (props.page === 'leader' && /^[1-9]$/.test(key)) {
+  else if (/^[1-9]$/.test(key)) {
     const item = props.workspace.windows[Number(key) - 1]
     if (item) emit('switch', item.id)
   } else return false
@@ -56,6 +70,8 @@ const selected = ref(0)
 const recall = ref(-1)
 const list = ref<HTMLElement>()
 const suggestions = computed(() => {
+  // Never offer a forced discard through fuzzy completion.
+  if (props.page === 'command' && query.value.trim().startsWith('q!')) return []
   const names = destinations.map((item) => item.name.slice(11))
   const commands = [
     'search',
@@ -68,6 +84,8 @@ const suggestions = computed(() => {
     'decrypt',
     'crack',
     'clear',
+    'close',
+    'q',
     'yank',
     'set shift=13',
     ...library.map((item) => 'new ' + item.id),
@@ -104,7 +122,7 @@ function run(text: string) {
 }
 function handleKey(e: KeyboardEvent) {
   if (e.isComposing || e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return
-  if (isKeyMenu.value) {
+  if (props.page === 'leader') {
     if (runLeader(e.key)) e.preventDefault()
   } else if (props.page === 'sessions') {
     if (moveSession(e)) e.preventDefault()
@@ -150,7 +168,7 @@ function handleInputKey(e: KeyboardEvent) {
         <h2>{{ page === 'leader' ? 'Space' : page }}</h2>
         <button class="tool" @click="emit('close')">Esc</button>
       </header>
-      <div v-if="isKeyMenu" class="choices">
+      <div v-if="page === 'leader'" class="choices">
         <button
           v-for="choice in leaderChoices"
           :key="choice.command"
@@ -168,7 +186,7 @@ function handleInputKey(e: KeyboardEvent) {
             >{{ choice.label }}<strong v-if="choice.target"> → {{ choice.target }}</strong></span
           >
         </button>
-        <div class="jumps" v-if="page === 'leader' && workspace.windows.length">
+        <div class="jumps" v-if="workspace.windows.length">
           Jump to session
           <button
             v-for="(item, i) in workspace.windows.slice(0, 9)"
@@ -197,17 +215,19 @@ function handleInputKey(e: KeyboardEvent) {
           <p v-else-if="active.id === 'intercepts'">
             <kbd>Tab</kbd> Move between clues · <kbd>Enter</kbd> Submit your answer
           </p>
-          <p v-else-if="active.id !== 'about'">
+          <p v-else-if="canCreate">
             <kbd>1 / 2 / 3</kbd> Theory / encrypt / decrypt · <kbd>Esc</kbd> Leave a field
           </p>
         </div>
         <p><kbd>Space</kbd> Prefix · <kbd>/</kbd> Search · <kbd>:</kbd> Commands</p>
         <p><kbd>Alt+h</kbd> Home · <kbd>Alt+m</kbd> Menu</p>
         <p><kbd>Alt+b</kbd> Builder · <kbd>Alt+t</kbd> Toggle CRT</p>
+        <p>Each number is a session. A split shows several sessions as panes.</p>
         <p><kbd>Space h / l</kbd> Previous / next pane</p>
-        <p><kbd>Space w</kbd> Window menu · <kbd>h j k l</kbd> Move focus</p>
         <p><kbd>Space p / n</kbd> Previous / next session</p>
         <p><kbd>Space 1–9</kbd> Jump to session · <kbd>Space s</kbd> Pick session</p>
+        <p><kbd>Space q</kbd>, <kbd>:q</kbd> or <kbd>:close</kbd> Close active session</p>
+        <p><kbd>d</kbd> Close in picker · <kbd>:q!</kbd> Discard active session without asking</p>
         <p v-if="canCreate">
           <kbd>:new</kbd> Fresh session · <kbd>:rename</kbd> Name this experiment
         </p>
@@ -241,7 +261,9 @@ function handleInputKey(e: KeyboardEvent) {
           </button>
         </form>
         <div ref="sessionList" v-if="workspace.windows.length">
-          <p class="picker-hint"><kbd>j / k</kbd> Move · <kbd>Enter</kbd> Open</p>
+          <p class="picker-hint">
+            <kbd>j / k</kbd> Move · <kbd>Enter</kbd> Open · <kbd>d</kbd> Close
+          </p>
           <div v-for="(item, index) in workspace.windows" :key="item.id" class="session">
             <button
               class="tool"

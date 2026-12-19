@@ -2,7 +2,14 @@
   <div class="control-group">
     <label class="control-label">{{ label }}:</label>
     <div class="output-container">
-      <div class="output-area" role="status" :aria-busy="isTyping" aria-atomic="true">
+      <div
+        class="output-area"
+        tabindex="0"
+        role="status"
+        :aria-label="label"
+        :aria-busy="isTyping"
+        aria-atomic="true"
+      >
         <span class="terminal-text">{{ displayText }}</span>
         <span v-if="text" class="cursor" :class="{ typing: isTyping }"></span>
       </div>
@@ -169,6 +176,11 @@ const handleCopy = async () => {
   color: var(--cryptotron-neon-green);
   word-break: break-all;
   white-space: pre-wrap;
+}
+
+.output-area:focus-visible {
+  outline: 2px solid var(--cryptotron-neon-cyan);
+  outline-offset: 2px;
 }
 
 /* Terminal effects */

@@ -18,9 +18,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function card() {
+function card(slots: { encryptOutput?: string } = {}) {
   return mount(CipherCard, {
     attachTo: document.body,
+    slots,
     props: {
       title: 'Example',
       cipherKey: { shift: 1 },
@@ -61,6 +62,24 @@ it('excludes inactive tabs from keyboard navigation', async () => {
   await view.trigger('keydown', { key: '2' })
   expect(view.get('.tab-panel:not([inert])').text()).toContain('Encrypt')
   view.unmount()
+})
+
+it('puts the output box in the tab order and skips its wrapper', async () => {
+  const view = card()
+  onTestFinished(() => view.unmount())
+  await view.trigger('keydown', { key: 'o' })
+  const result = view.get<HTMLElement>('.tab-panel.active .result')
+  const output = result.get<HTMLElement>('.output-area')
+  expect(result.element.tabIndex).toBe(-1)
+  expect(output.element.tabIndex).toBe(0)
+  expect(document.activeElement).toBe(output.element)
+})
+
+it('falls back to the result pane for custom output without an output box', async () => {
+  const view = card({ encryptOutput: '<p>Custom result</p>' })
+  onTestFinished(() => view.unmount())
+  await view.trigger('keydown', { key: 'o' })
+  expect(document.activeElement).toBe(view.get('.tab-panel.active .result').element)
 })
 
 it('synchronizes insert mode with focus, including pointer users', async () => {

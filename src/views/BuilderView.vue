@@ -237,6 +237,7 @@ function keyboard(e: KeyboardEvent) {
   else if (e.ctrlKey || (e.key === 'Enter' && e.target.closest('button'))) return
   else if (actions[e.key]) actions[e.key]()
   else {
+    if (e.key.startsWith('Arrow') && e.target.closest('.output-area')) return
     const to = move(e.key, index.value, chain.value.length)
     if (to === index.value || !chain.value[to]) return
     selected.value = chain.value[to].id

@@ -75,7 +75,7 @@
                   "
                 />
               </div>
-              <div class="pane result" tabindex="0" aria-label="Result">
+              <div class="pane result" tabindex="-1" aria-label="Result">
                 <slot name="encryptOutput" :text="encryptOutput" :label="'Output'">
                   <CipherOutput label="Output" :text="encryptOutput" />
                 </slot>
@@ -136,7 +136,7 @@
                   "
                 />
               </div>
-              <div class="pane result" tabindex="0" aria-label="Result">
+              <div class="pane result" tabindex="-1" aria-label="Result">
                 <span v-if="recovered" role="status" class="recovered"
                   >Candidate key recovered</span
                 >
@@ -350,7 +350,8 @@ function focusRegion(region = '') {
     region === 'key' ? 'summary' : region === 'input' ? '.cipher-textarea' : '.result'
   const target = panel?.querySelector<HTMLElement>(selector)
   if (!target) throw Error('This tab has no key controls')
-  nextTick(() => target.focus())
+  const output = region === 'result' ? target.querySelector<HTMLElement>('.output-area') : null
+  nextTick(() => (output ?? target).focus())
 }
 
 onMounted(() => {
@@ -531,6 +532,7 @@ const actions: Record<string, () => void> = {
   '3': () => switchTab('decrypt'),
   i: () => edit(false),
   k: () => edit(true),
+  o: () => focusRegion('result'),
   e: () => {
     switchTab('encrypt')
     encrypt()
@@ -591,12 +593,13 @@ if (session) {
     session.hints = isInsertMode.value
       ? 'Esc  Normal'
       : cipherActiveTab.value === 'theory'
-        ? '2 Encrypt   3 Decrypt   i Write'
+        ? '2 Encrypt   3 Decrypt   i Input   k Key   o Output'
         : [
             'i Input',
             cipherActiveTab.value === 'encrypt' || props.showCipherKeyOnDecrypt ? 'k Key' : '',
             cipherActiveTab.value === 'encrypt' ? 'e Encrypt' : 'd Decrypt',
             cipherActiveTab.value === 'decrypt' && props.crackAlgorithm ? 'c Crack' : '',
+            'o Output',
             'x Clear',
             'y Yank',
             cipher && cipherActiveTab.value === 'encrypt' ? special[cipher] : '',
