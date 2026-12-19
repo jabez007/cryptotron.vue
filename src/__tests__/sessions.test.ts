@@ -463,6 +463,33 @@ describe('workstation', () => {
       app.unmount()
     }
   })
+  it('leaves scrolling keys to the Builder output and keeps node navigation and Space', async () => {
+    const { app, command, run } = await navigation()
+    try {
+      await command('open builder')
+      await run('chain caesar | rail-fence')
+      const builder = app.get('.current main')
+      const [first, second] = builder.findAll<HTMLButtonElement>('.chain button')
+      first.element.focus()
+      await first.trigger('keydown', { key: 'ArrowDown' })
+      await nextTick()
+      expect(document.activeElement).toBe(second.element)
+
+      const output = builder.get<HTMLElement>('.output-area')
+      output.element.focus()
+      for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        expect(output.element.dispatchEvent(event)).toBe(true)
+        await nextTick()
+        expect(document.activeElement).toBe(output.element)
+        expect(second.attributes('aria-pressed')).toBe('true')
+      }
+      await output.trigger('keydown', { key: ' ' })
+      expect(app.find('.choices').exists()).toBe(true)
+    } finally {
+      app.unmount()
+    }
+  })
   it('warns before leaving an edited chain until the edit is undone', async () => {
     const { app, command } = await navigation()
     try {
