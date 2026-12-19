@@ -224,7 +224,13 @@ describe('workstation', () => {
     const workspace = createWorkspace()
     workspace.active = 'caesar'
     workspace.sessions.push(makeSession())
-    const commands = useCommands(workspace, async (id) => (workspace.active = id), vi.fn(), vi.fn())
+    const commands = useCommands(
+      workspace,
+      async (id) => (workspace.active = id),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+    )
     await commands.execute('rename substitution')
     expect(workspace.sessions[0].label).toBe('Caesar')
     await commands.execute('rename Night shift')
@@ -236,7 +242,13 @@ describe('workstation', () => {
   it('routes split, zoom and theme commands and keeps command history in memory', async () => {
     const workspace = createWorkspace()
     workspace.active = 'caesar'
-    const commands = useCommands(workspace, async (id) => (workspace.active = id), vi.fn(), vi.fn())
+    const commands = useCommands(
+      workspace,
+      async (id) => (workspace.active = id),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+    )
     commands.show('command')
     await commands.execute('split vigenere')
     expect(workspace.active).toBe('vigenere')
@@ -257,11 +269,15 @@ describe('workstation', () => {
         stubs: { LabDialog: { template: '<div><slot /></div>' }, VueFlow: true },
       },
     })
-    const command = async (text: string) => {
+    const run = async (text: string) => {
       await app.get('footer .tool').trigger('click')
       const input = app.get('input[aria-label="command"]')
       await input.setValue(text)
       await input.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+    }
+    const command = async (text: string) => {
+      await run(text)
       await vi.waitFor(
         () => expect(router.currentRoute.value.path).toBe('/' + text.split(' ')[1]),
         { timeout: 3000 },
@@ -282,7 +298,7 @@ describe('workstation', () => {
         .filter((pane) => pane.isVisible())
         .map((pane) => pane.attributes('aria-label'))
     const current = () => app.get('.current').attributes('aria-label')
-    return { app, router, command, space, menu, visible, current }
+    return { app, router, command, run, space, menu, visible, current }
   }
   const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
   it('leaves modified browser shortcuts available in the sidebar', async () => {
@@ -400,6 +416,37 @@ describe('workstation', () => {
     }
     expect(canLeave()).toBe(true)
   })
+  it.each([false, true])(
+    'warns on reload for Intercepts progress with session restoration set to %s',
+    async (remember) => {
+      const { app, command, space, run } = await navigation()
+      try {
+        await command('open intercepts')
+        if (remember) {
+          await space('s')
+          await app.get('input[type=checkbox]').setValue(true)
+          await app.get('.deck header button').trigger('click')
+        }
+        expect(canLeave()).toBe(true)
+        const guess = app.get('.current select')
+        await guess.setValue('Caesar')
+        expect(canLeave()).toBe(false)
+        await guess.setValue('')
+        expect(canLeave()).toBe(true)
+        const answer = app.get('.current input')
+        await answer.setValue('MEET')
+        expect(canLeave()).toBe(false)
+        await command('open caesar')
+        expect(canLeave()).toBe(false)
+        if (remember) expect(readDrafts()?.intercepts).toEqual({ label: 'Intercepts' })
+        await command('open intercepts')
+        await run('q!')
+        expect(canLeave()).toBe(true)
+      } finally {
+        app.unmount()
+      }
+    },
+  )
   it('warns before leaving when a session save fails', async () => {
     const { app, command, space } = await navigation()
     const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -431,6 +478,135 @@ describe('workstation', () => {
       app.unmount()
     }
   })
+  it('closes the active session, prefers the next pane and leaves Home available', async () => {
+    const { app, command, run, space, menu, visible, current, router } = await navigation()
+    try {
+      await command('open bacon')
+      await command('open caesar')
+      await command('split affine')
+      await command('split vigenere')
+      await space('h')
+      await space('q')
+      expect(current()).toBe('Vigenère')
+      expect(visible()).toEqual(['Caesar', 'Vigenère'])
+      await space('z')
+      await run('close')
+      expect(current()).toBe('Caesar')
+      expect(app.find('#app-content.split').exists()).toBe(false)
+      await run('q')
+      expect(current()).toBe("Bacon's encoding")
+      await space('q')
+      expect(router.currentRoute.value.path).toBe('/')
+      expect(app.find('.windows').exists()).toBe(false)
+      expect((await menu()).text()).not.toContain('Close session')
+    } finally {
+      app.unmount()
+    }
+  })
+  it('protects cipher work until confirmed and accepts an explicit :q!', async () => {
+    const { app, command, run, space, current } = await navigation()
+    try {
+      await command('open caesar')
+      await command('split affine')
+      await app.get('.current textarea').setValue('HELLO')
+      await space('q')
+      const dialog = app.get('.close-session')
+      expect(dialog.text()).toContain('Affine')
+      await dialog.trigger('keydown', { key: 'y', ctrlKey: true })
+      expect(app.find('.close-session').exists()).toBe(true)
+      await dialog.trigger('keydown', { key: 'n' })
+      expect(app.find('.close-session').exists()).toBe(false)
+      expect(app.get<HTMLTextAreaElement>('.current textarea').element.value).toBe('HELLO')
+      await run('q')
+      await app.get('.close-session').trigger('keydown', { key: 'y' })
+      await flushPromises()
+      expect(current()).toBe('Caesar')
+      await app.get('.current input[type=number]').setValue('7')
+      await run('close')
+      await app.get('.close-session button[autofocus]').trigger('click')
+      expect(current()).toBe('Caesar')
+      await run('q! extra')
+      expect(current()).toBe('Caesar')
+      await run('q!')
+      expect(app.find('.close-session').exists()).toBe(false)
+      expect(app.find('.windows').exists()).toBe(false)
+    } finally {
+      app.unmount()
+    }
+  })
+  it('closes only the focused picker row and protects saved drafts on click and d', async () => {
+    const { app, command, space, current } = await navigation()
+    try {
+      await command('open caesar')
+      await app.get('.current textarea').setValue('KEEP')
+      await command('open affine')
+      await space('s')
+      const picker = app.get('.deck')
+      await picker.get('input[type=checkbox]').setValue(true)
+      await picker.get('input[aria-label="Active session name"]').trigger('keydown', { key: 'd' })
+      expect(app.findAll('.windows button')).toHaveLength(2)
+      await picker.trigger('keydown', { key: 'k' })
+      const row = picker.get('[aria-pressed="false"]')
+      expect(document.activeElement).toBe(row.element)
+      await row.trigger('keydown', { key: 'd', repeat: true })
+      expect(app.find('.close-session').exists()).toBe(false)
+      await row.trigger('keydown', { key: 'd' })
+      expect(app.get('.close-session').text()).toContain('Caesar')
+      await app.get('.close-session').trigger('keydown', { key: 'n' })
+      expect(readDrafts()?.caesar.encrypt).toBe('KEEP')
+      await picker.get('[aria-label="Close Caesar"]').trigger('click')
+      await app.get('.close-session .danger').trigger('click')
+      await flushPromises()
+      expect(current()).toBe('Affine')
+      expect(readDrafts()?.caesar).toBeUndefined()
+      expect(document.activeElement?.textContent).toContain('Affine')
+      await picker.get('[aria-pressed="true"]').trigger('keydown', { key: 'd' })
+      await flushPromises()
+      expect(app.find('.windows').exists()).toBe(false)
+      expect(app.find('.deck').exists()).toBe(false)
+    } finally {
+      app.unmount()
+    }
+  })
+  it('keeps Home open and checks restored work before closing an unopened session', async () => {
+    localStorage.setItem(
+      'cryptotron.sessions.v1',
+      JSON.stringify({ caesar: { label: 'Night shift', decrypt: 'KHOOR' } }),
+    )
+    const { app, run, space, router } = await navigation()
+    try {
+      await run('q!')
+      expect(router.currentRoute.value.path).toBe('/')
+      expect(readDrafts()?.caesar.decrypt).toBe('KHOOR')
+      await space('s')
+      await app.get('[aria-label="Close Night shift"]').trigger('click')
+      expect(app.get('.close-session').text()).toContain('Night shift')
+      await app.get('.close-session').trigger('keydown', { key: 'y' })
+      await flushPromises()
+      expect(readDrafts()).toEqual({})
+      expect(app.find('.deck').exists()).toBe(false)
+      expect(app.get('.current .library').isVisible()).toBe(true)
+    } finally {
+      app.unmount()
+    }
+  })
+  it('guards edited chains and in-progress Intercepts answers', async () => {
+    const { app, command, space } = await navigation()
+    try {
+      await command('open builder')
+      const builder = app.get('.current main')
+      await builder.trigger('keydown', { key: 'd' })
+      await builder.trigger('keydown', { key: 'd' })
+      await space('q')
+      await app.get('.close-session').trigger('keydown', { key: 'n' })
+      await command('open intercepts')
+      await app.get('.current input').setValue('MEET')
+      await space('q')
+      expect(app.find('.close-session').exists()).toBe(true)
+    } finally {
+      app.unmount()
+    }
+  })
   it('keeps pane movement separate from numbered session navigation', async () => {
     const { app, command, space, visible, current } = await navigation()
     try {
@@ -445,13 +621,9 @@ describe('workstation', () => {
       expect(current()).toBe('Caesar')
       await space('h')
       expect(current()).toBe('Vigenère')
-      await space('w')
-      await app.get('.choices').trigger('keydown', { key: 'k' })
-      await flushPromises()
+      await space('h')
       expect(current()).toBe('Affine')
-      await space('w')
-      await app.get('.choices').trigger('keydown', { key: 'j' })
-      await flushPromises()
+      await space('l')
       expect(current()).toBe('Vigenère')
       await space('n')
       expect(visible()).toEqual(["Bacon's encoding"])
@@ -484,27 +656,38 @@ describe('workstation', () => {
       app.unmount()
     }
   })
-  it('focuses cipher controls through Space w and leaves Ctrl+w to the browser', async () => {
-    const { app, command, space } = await navigation()
+  it('focuses input, key and output directly and leaves browser shortcuts alone', async () => {
+    const { app, command } = await navigation()
     try {
       await command('open caesar')
-      const closeTab = new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, cancelable: true })
-      expect(app.get('.current').element.dispatchEvent(closeTab)).toBe(true)
-      await app.get('.current').trigger('keydown', { key: '3' })
-      for (const [key, selector] of [
-        ['h', '.cipher-textarea'],
-        ['j', '.result'],
-        ['k', 'summary'],
-        ['l', '.result'],
-      ]) {
-        await space('w')
-        const choices = app.get('.choices')
-        await choices.trigger('keydown', { key: 'Shift' })
-        await choices.trigger('keydown', { key })
-        await flushPromises()
-        expect(document.activeElement).toBe(app.get('.tab-panel.active ' + selector).element)
-        if (key === 'h')
-          await app.get('.tab-panel.active textarea').trigger('keydown', { key: 'Escape' })
+      await command('split affine')
+      const card = app.get('.current .cipher-content')
+      for (const modifier of ['ctrlKey', 'metaKey']) {
+        const closeTab = new KeyboardEvent('keydown', {
+          key: 'w',
+          [modifier]: true,
+          bubbles: true,
+          cancelable: true,
+        })
+        expect(card.element.dispatchEvent(closeTab)).toBe(true)
+      }
+      for (const tab of ['2', '3']) {
+        await card.trigger('keydown', { key: tab })
+        for (const [key, selector] of [
+          ['i', '.cipher-textarea'],
+          ['k', 'details select'],
+          ['o', '.result'],
+        ]) {
+          await card.trigger('keydown', { key })
+          await flushPromises()
+          const field = card.get('.tab-panel.active ' + selector)
+          expect(document.activeElement).toBe(field.element)
+          if (key !== 'o') {
+            await field.trigger('keydown', { key: 'o' })
+            expect(document.activeElement).toBe(field.element)
+            await field.trigger('keydown', { key: 'Escape' })
+          }
+        }
       }
     } finally {
       app.unmount()
@@ -516,7 +699,7 @@ describe('workstation', () => {
       const windows = await menu()
       expect(windows.text()).toContain('Previous session')
       expect(windows.text()).toContain('Next session')
-      expect(windows.text()).toContain('Window')
+      expect(windows.text()).not.toContain('Window')
       await app.get('.deck header button').trigger('click')
 
       await command('split caesar')
