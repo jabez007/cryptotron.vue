@@ -676,7 +676,7 @@ describe('workstation', () => {
         for (const [key, selector] of [
           ['i', '.cipher-textarea'],
           ['k', 'details select'],
-          ['o', '.result'],
+          ['o', '.result .output-area'],
         ]) {
           await card.trigger('keydown', { key })
           await flushPromises()

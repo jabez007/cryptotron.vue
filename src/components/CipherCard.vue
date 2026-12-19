@@ -75,7 +75,7 @@
                   "
                 />
               </div>
-              <div class="pane result" tabindex="0" aria-label="Result">
+              <div class="pane result" tabindex="-1" aria-label="Result">
                 <slot name="encryptOutput" :text="encryptOutput" :label="'Output'">
                   <CipherOutput label="Output" :text="encryptOutput" />
                 </slot>
@@ -136,7 +136,7 @@
                   "
                 />
               </div>
-              <div class="pane result" tabindex="0" aria-label="Result">
+              <div class="pane result" tabindex="-1" aria-label="Result">
                 <span v-if="recovered" role="status" class="recovered"
                   >Candidate key recovered</span
                 >
@@ -350,7 +350,8 @@ function focusRegion(region = '') {
     region === 'key' ? 'summary' : region === 'input' ? '.cipher-textarea' : '.result'
   const target = panel?.querySelector<HTMLElement>(selector)
   if (!target) throw Error('This tab has no key controls')
-  nextTick(() => target.focus())
+  const output = region === 'result' ? target.querySelector<HTMLElement>('.output-area') : null
+  nextTick(() => (output ?? target).focus())
 }
 
 onMounted(() => {
