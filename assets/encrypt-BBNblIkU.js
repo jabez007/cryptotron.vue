@@ -1,1 +1,0 @@
-import{g as o,h as n,m as s}from"./workspace-Fn-StdL_.js";function a(r){if(!Number.isInteger(r.shift))throw new Error("Key value must be an integer");return o(t=>{const e=n(t);return String.fromCharCode(s(t.charCodeAt(0)-e+r.shift,26)+e)})}export{a as e};

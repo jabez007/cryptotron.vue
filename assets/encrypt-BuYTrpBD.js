@@ -1,0 +1,1 @@
+import{g as d,h as n,m as g}from"./workspace-D-__xtFm.js";function i(s){return t=>{const e=`${s.primer}${t}`.replace(/[^A-Za-z]/g,"");let r=0;return d((a,c,f)=>{if(r>=e.length)throw new Error("Autokey length exceeded during encryption");const o=n(a),h=n(e.charAt(r)),u=String.fromCharCode(g(f.charCodeAt(c)-o+(e.charCodeAt(r)-h),26)+o);return r+=1,u})(t)}}export{i as e};
