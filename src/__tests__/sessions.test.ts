@@ -490,6 +490,28 @@ describe('workstation', () => {
       app.unmount()
     }
   })
+  it('interrupts gg when an arrow scrolls the Builder output', async () => {
+    const { app, command, run } = await navigation()
+    try {
+      await command('open builder')
+      await run('chain caesar | rail-fence')
+      const [first, second] = app.findAll('.current .chain button')
+      await second.trigger('click')
+      const output = app.get<HTMLElement>('.current .output-area')
+      output.element.focus()
+      vi.useFakeTimers({ toFake: ['Date'] })
+      for (const key of ['g', 'ArrowDown', 'g']) await output.trigger('keydown', { key })
+      await nextTick()
+      expect(second.attributes('aria-pressed')).toBe('true')
+      expect(document.activeElement).toBe(output.element)
+      await output.trigger('keydown', { key: 'g' })
+      await nextTick()
+      expect(document.activeElement).toBe(first.element)
+    } finally {
+      vi.useRealTimers()
+      app.unmount()
+    }
+  })
   it('warns before leaving an edited chain until the edit is undone', async () => {
     const { app, command } = await navigation()
     try {
