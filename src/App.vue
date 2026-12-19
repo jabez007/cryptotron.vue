@@ -225,7 +225,10 @@ function hasDraft({ draft }: Session) {
   return Boolean(draft.encrypt || draft.decrypt || draft.key || draft.graph)
 }
 watch(
-  () => !draftsSaved.value && workspace.windows.some(hasDraft),
+  () =>
+    workspace.windows.some(
+      (session) => session.hasUnsavedWork || (!draftsSaved.value && hasDraft(session)),
+    ),
   (unsaved, _, onCleanup) => {
     if (!unsaved) return
     window.addEventListener('beforeunload', warnBeforeUnload)

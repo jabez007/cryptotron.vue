@@ -416,6 +416,37 @@ describe('workstation', () => {
     }
     expect(canLeave()).toBe(true)
   })
+  it.each([false, true])(
+    'warns on reload for Intercepts progress with session restoration set to %s',
+    async (remember) => {
+      const { app, command, space, run } = await navigation()
+      try {
+        await command('open intercepts')
+        if (remember) {
+          await space('s')
+          await app.get('input[type=checkbox]').setValue(true)
+          await app.get('.deck header button').trigger('click')
+        }
+        expect(canLeave()).toBe(true)
+        const guess = app.get('.current select')
+        await guess.setValue('Caesar')
+        expect(canLeave()).toBe(false)
+        await guess.setValue('')
+        expect(canLeave()).toBe(true)
+        const answer = app.get('.current input')
+        await answer.setValue('MEET')
+        expect(canLeave()).toBe(false)
+        await command('open caesar')
+        expect(canLeave()).toBe(false)
+        if (remember) expect(readDrafts()?.intercepts).toEqual({ label: 'Intercepts' })
+        await command('open intercepts')
+        await run('q!')
+        expect(canLeave()).toBe(true)
+      } finally {
+        app.unmount()
+      }
+    },
+  )
   it('warns before leaving when a session save fails', async () => {
     const { app, command, space } = await navigation()
     const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

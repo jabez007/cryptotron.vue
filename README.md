@@ -118,13 +118,13 @@ Intercepts answer, CryptoTron asks before closing it. Press `y` to discard
 your work, including any saved draft. Press `n` or `Esc` to cancel.
 Use `:q!` to skip confirmation.
 
-By default, reloading clears drafts. If you have unsaved text, key changes,
-or chain edits, CryptoTron asks the browser to warn you before closing or
-reloading the tab. Your browser may suppress the warning.
+By default, reloading clears drafts. If you have unsaved work, CryptoTron asks
+the browser to warn you before closing or reloading the tab. Your browser may
+suppress the warning.
 
-**Restore open sessions** in
-`:sessions` saves names, inputs, keys, and chains in plain
-text in browser storage.
+**Restore open sessions** in `:sessions` saves names, messages, keys, and
+chains in plain text in browser storage. Intercepts guesses and answers stay
+in memory only, so they still trigger the warning when restoration is on.
 Use only practice data. Turn off restoration to remove the saved drafts.
 Run the cipher again after reloading to regenerate the output.
 
