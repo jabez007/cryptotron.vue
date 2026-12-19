@@ -356,7 +356,7 @@ function confirmClose() {
 async function closeSession(id: string, force = false) {
   const session = workspace.windows.find((item) => item.id === id)
   if (!session) return
-  if (!force && (hasDraft(session) || session.hasUnsavedAnswer)) {
+  if (!force && (hasDraft(session) || session.hasUnsavedWork)) {
     pendingClose.value = session
     return
   }

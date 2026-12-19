@@ -15,7 +15,8 @@ export interface Session {
   mode: string
   hints: string
   draft: Draft
-  hasUnsavedAnswer?: boolean
+  /** Work that would be lost even if the draft were saved. */
+  hasUnsavedWork?: boolean
   run: (action: string, argument?: string) => void
 }
 

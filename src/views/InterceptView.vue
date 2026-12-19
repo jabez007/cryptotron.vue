@@ -40,7 +40,7 @@ if (session) {
   session.mode = 'Intercept'
   session.hints = 'Inspect frequencies · Identify the cipher · Recover the message'
   watchEffect(() => {
-    session.hasUnsavedAnswer = Boolean(guess.value || answer.value)
+    session.hasUnsavedWork = Boolean(guess.value || answer.value)
   })
 }
 watch(selected, () => {
